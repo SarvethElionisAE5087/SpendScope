@@ -99,7 +99,7 @@ Both are built in Phase 2 together with the email integration, but **both are re
 ### 3.5 Authorisation
 
 - Single role (end user) in MVP. An `is_admin` flag or admin tool is out of scope; any future admin access is separate, audited, and never exposes raw financial data by default.
-- `get_current_user` dependency is applied at router level so a new endpoint is protected unless explicitly marked public. A test asserts every route except a short allowlist returns 401 without a token. Implemented as `get_auth_context` / `CurrentAuth` in `backend/app/api/deps.py`. `tests/test_route_protection.py` lists every route, including those of included routers, and fails if any non-allowlisted route answers without a token.
+- `get_current_user` dependency is applied at router level so a new endpoint is protected unless explicitly marked public. A test asserts every route except a short allowlist returns 401 without a token. Implemented as `get_auth_context` / `CurrentAuth` in `backend/app/api/deps.py`. `tests/test_route_protection.py` lists every route, including those of included routers, and fails if any non-allowlisted route answers without a token. `get_current_user` / `CurrentUser` (T-106) returns just the user. The `users` router applies it at router level; the `auth` router cannot, because registration, login and refresh are public, so its logout routes declare `CurrentAuth` themselves.
 
 ## 4. User-level data isolation
 

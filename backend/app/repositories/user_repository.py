@@ -3,6 +3,7 @@
 import uuid
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models import NotificationPreferences, User, UserFinancialProfile
@@ -15,6 +16,23 @@ def get_by_id(db: Session, user_id: uuid.UUID) -> User | None:
 def get_by_email(db: Session, email: str) -> User | None:
     """Case-insensitive lookup, matching the unique index on lower(email)."""
     return db.scalars(select(User).where(func.lower(User.email) == email.lower())).one_or_none()
+
+
+def get_profile(db: Session, user_id: uuid.UUID) -> UserFinancialProfile | None:
+    return db.get(UserFinancialProfile, user_id)
+
+
+def add_default_profile(db: Session, user_id: uuid.UUID) -> UserFinancialProfile:
+    """Insert a profile with the database defaults unless one exists, and return it.
+
+    ON CONFLICT DO NOTHING makes two simultaneous requests safe: the second insert waits
+    for the first to commit and then does nothing, instead of failing.
+    """
+    db.execute(insert(UserFinancialProfile).values(user_id=user_id).on_conflict_do_nothing())
+    profile = db.get(UserFinancialProfile, user_id)
+    if profile is None:  # cannot happen: the row was inserted or already existed
+        raise RuntimeError("profile was not created")
+    return profile
 
 
 def add_with_defaults(db: Session, user: User) -> None:

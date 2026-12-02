@@ -17,12 +17,12 @@
 - Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
-- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`) and T-105 rate limiting are done (the last two not yet committed).
+- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`) and T-106 `/users/me` and profile endpoints (not yet committed) are done.
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
-- Rest of M1: `/users/me` (T-106), default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
+- Rest of M1: default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
@@ -222,3 +222,13 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Client IP:** taken from the connection. For a reverse proxy, Uvicorn's `--proxy-headers` setting is documented; `X-Forwarded-For` is never read directly.
 - **Tests added:** unit tests with a fake clock (windows, doubling lockouts up to the cap, reset on success, forgetting after a day, memory bound) and integration tests through the endpoints (per IP and email, case variants, other IPs unaffected, successes never limited). The limiters are reset before every test.
 - **Verification:** `pytest` passed (162 tests). `ruff format --check`, `ruff check`, `mypy --strict` (54 files) and `alembic check` are clean.
+
+## 2026-12-02 – T-106 `/users/me` and profile endpoints
+
+- The consent record and T-105 were committed as `26bfd36` and `ff0919f`.
+- **Endpoints** (`app/api/v1/users.py`, `app/services/user_service.py`): `GET`/`PATCH /api/v1/users/me` (account, profile and onboarding state; display name), `GET`/`PATCH /api/v1/users/me/profile` (partial update, `null` clears an optional field) and `POST /api/v1/users/me/onboarding/complete` (idempotent). See API_DOCUMENTATION.md §3.4–3.5.
+- **`get_current_user` / `CurrentUser`** in `app/api/deps.py` returns the authenticated user. The `users` router applies it at router level, so a route added there later is protected even if it does not ask for the user.
+- **Validation** (`app/schemas/common.py`, shared field types): currency and country codes are upper-cased before the format check (Pydantic's `StringConstraints` checks its pattern before `to_upper`, which rejected `inr`), and only ASCII is accepted because some other letters upper-case to A–Z. Time zones are checked against the IANA list; `tzdata` (already installed as a dependency of psycopg) is now pinned because Windows has no system time zone database. `ai_assistant_enabled` is not editable here; it waits for the AI consent flow.
+- **Missing profile:** registration always creates one, but a missing row is created with the defaults instead of failing. The insert uses `ON CONFLICT DO NOTHING`, so two simultaneous requests cannot clash.
+- **Tests** (`tests/test_users_me.py`): defaults, partial updates, clearing, every validation rule, idempotent onboarding, two users isolated from each other, the repair never overwriting an existing profile, router-level authentication, and the schema's employment types matching the database constraint.
+- **Verification:** `pytest` passed (204 tests). `ruff format --check`, `ruff check`, `mypy --strict` (59 files) and `alembic check` are clean.

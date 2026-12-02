@@ -12,3 +12,6 @@ alembic==1.20.1
 argon2-cffi==25.1.0
 # Signed JWT access tokens (decision D-05, T-103).
 pyjwt==2.15.1
+# IANA time zone data for zoneinfo (needed on Windows; also required by psycopg). Used to
+# validate profile time zones (T-106).
+tzdata==2026.6

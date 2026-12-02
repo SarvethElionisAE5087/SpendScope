@@ -97,7 +97,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/users/me` | M | Account + profile + onboarding state |
 | PATCH | `/users/me` | M | Update display name |
 | GET | `/users/me/profile` | M | Financial profile |
-| PATCH | `/users/me/profile` | M | Update profile (all fields optional except currency/time zone) |
+| PATCH | `/users/me/profile` | M | Update profile (partial; currency, time zone and locale cannot be cleared) |
 | POST | `/users/me/onboarding/complete` | M | Mark onboarding done |
 | POST | `/users/me/export` | M | Start full data export (JSON/CSV zip) |
 | DELETE | `/users/me` | M | Request account deletion (password required) |
@@ -320,6 +320,7 @@ Authorization: Bearer eyJ...
   "display_name": "Asha",
   "email_verified": false,
   "onboarding_completed": true,
+  "created_at": "2026-12-02T10:15:00Z",
   "profile": {
     "base_currency": "INR",
     "time_zone": "Asia/Kolkata",
@@ -327,13 +328,23 @@ Authorization: Bearer eyJ...
     "first_name": null,
     "last_name": null,
     "date_of_birth": null,
+    "country_code": null,
     "occupation": "Software engineer",
     "employment_type": "salaried",
     "household_size": null,
+    "dependents": null,
+    "financial_goals_note": null,
     "ai_assistant_enabled": false
   }
 }
 ```
+
+Implemented (T-106):
+
+- Every `/users/me` route needs an access token and acts only on the signed-in user; there is no user ID in the path. Authentication is applied to the whole router (SECURITY.md §3.5). Responses carry `Cache-Control: no-store`.
+- Registration always creates the profile. If it is missing anyway, it is created with the defaults instead of failing.
+- `PATCH /api/v1/users/me` with `{ "display_name": "Asha R" }` changes the display name (1–100 characters, trimmed, no control characters) and returns the body above. Email changes are not part of this endpoint.
+- `POST /api/v1/users/me/onboarding/complete` marks onboarding as finished and returns the body above. Calling it again changes nothing and keeps the first completion time.
 
 ### 3.5 Update profile
 
@@ -342,7 +353,15 @@ PATCH /api/v1/users/me/profile
 { "occupation": null, "household_size": 3, "time_zone": "Asia/Kolkata" }
 ```
 
-`200` with the full profile. Setting an optional field to `null` clears it.
+`200` with the full profile, the same shape as `GET /api/v1/users/me/profile`. Only the fields sent change; setting an optional field to `null` clears it. An empty body changes nothing.
+
+Validation (`422 validation_failed` with field errors; nothing is saved):
+
+- `base_currency`: 3 letters and `country_code`: 2 letters, stored in upper case (`inr` becomes `INR`). Only the format is checked; the list of supported currencies arrives with multi-currency (F-41).
+- `time_zone`: an IANA name such as `Asia/Kolkata`. `locale`: a language tag such as `en-IN`. These two and `base_currency` can be changed but not cleared.
+- `first_name`, `last_name`, `occupation`: 1–100 characters. `financial_goals_note`: up to 1,000 characters, line breaks allowed. Text is trimmed and control characters are rejected.
+- `date_of_birth`: a date from 1900-01-01 up to today. `employment_type`: `salaried`, `self_employed`, `student`, `retired` or `other`. `household_size`: 1–50. `dependents`: 0–50.
+- `ai_assistant_enabled` cannot be set here: it changes only through the AI assistant's consent flow (SECURITY.md §10). Unknown fields are rejected.
 
 ### 3.6 Create transaction
 

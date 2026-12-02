@@ -73,7 +73,7 @@ Checks to run before every commit:
 .venv\Scripts\python -m mypy              # strict type checking
 ```
 
-Endpoints today: `GET /health` (liveness), `GET /api/v1/health/ready` (checks the database), and the authentication endpoints `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout` and `/logout-all` (see `docs/API_DOCUMENTATION.md`). Login and registration are rate limited in memory, per process (SECURITY.md §8). The API is not production-ready: there is no HTTPS setup or hosting yet (backlog M4). Interactive API docs are at `/docs` outside production.
+Endpoints today: `GET /health` (liveness), `GET /api/v1/health/ready` (checks the database), the authentication endpoints `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout` and `/logout-all`, and the signed-in user's account and profile under `/api/v1/users/me` (see `docs/API_DOCUMENTATION.md`). Login and registration are rate limited in memory, per process (SECURITY.md §8). The API is not production-ready: there is no HTTPS setup or hosting yet (backlog M4). Interactive API docs are at `/docs` outside production.
 
 ## Documentation
 

@@ -47,12 +47,12 @@ SpendScope/
 │   ├── app/
 │   │   ├── main.py              # app factory, router registration, middleware
 │   │   ├── api/                 # HTTP layer
-│   │   │   ├── deps.py          # DbSession, CurrentAuth (get_current_user) [M1]; later pagination
-│   │   │   └── v1/              # health.py [M0], auth.py [M1]; later users.py, transactions.py, ...
+│   │   │   ├── deps.py          # DbSession, CurrentAuth, CurrentUser (get_current_user) [M1]; later pagination
+│   │   │   └── v1/              # health.py [M0], auth.py, users.py [M1]; later transactions.py, ...
 │   │   ├── core/                # config.py, database.py, errors.py, logging.py [M0]; security.py [M1, password hashing done]
 │   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate (base.py [M0]; user, profile, notification_preferences, refresh_token [M1])
 │   │   ├── schemas/             # Pydantic request/response models
-│   │   ├── services/            # business logic per feature (auth_service.py [M1])
+│   │   ├── services/            # business logic per feature (auth_service.py, user_service.py [M1])
 │   │   ├── repositories/        # data access, always user-scoped (user_, refresh_token_repository.py [M1])
 │   │   ├── integrations/        # new: llm/, ocr/, email/, storage/
 │   │   ├── jobs/                # new: recurring.py, notifications.py, reports.py, __main__.py

@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is in progress on `feature/m1-accounts`: T-101 – T-105 done, plus the consent record (migration 0003); T-106 (`/users/me` and profile) next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is in progress on `feature/m1-accounts`: T-101 – T-106 done, plus the consent record (migration 0003); T-107 (default categories) next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -74,7 +74,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-103 | Register / login / refresh / logout / logout-all endpoints (**done** 2026-12-02; see API_DOCUMENTATION.md §3.1–3.3a) | P0 | M |
 | T-104 | `get_current_user`, route protection test (all routes 401 without token) (**done** 2026-12-02 with T-103: `get_auth_context` in `api/deps.py`, `tests/test_route_protection.py`) | P0 | S |
 | T-105 | Rate limiting on auth endpoints (**done** 2026-12-02: login and register, in memory per process; see SECURITY.md §8) | P0 | S |
-| T-106 | `/users/me`, profile GET/PATCH, onboarding complete | P0 | S |
+| T-106 | `/users/me`, profile GET/PATCH, onboarding complete (**done** 2026-12-02; see API_DOCUMENTATION.md §3.4–3.5) | P0 | S |
 | T-107 | Default categories created at registration | P0 | S |
 | T-108 | Flutter: secure token store, auth interceptor with refresh, login/register screens | P0 | M |
 | T-109 | Flutter: onboarding flow (currency, locale, time zone pre-filled INR / en-IN / Asia/Kolkata; optional profile; optional income sources; optional first budget) | P0 | M |

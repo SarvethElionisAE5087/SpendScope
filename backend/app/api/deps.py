@@ -54,6 +54,18 @@ def get_auth_context(
 CurrentAuth = Annotated[AuthContext, Depends(get_auth_context)]
 
 
+def get_current_user(auth: CurrentAuth) -> User:
+    """The authenticated user, for endpoints that do not need the session ID.
+
+    This is the `get_current_user` dependency of docs/SECURITY.md §3.5: an endpoint that
+    takes `CurrentUser` (or `CurrentAuth`) rejects requests without a valid access token.
+    """
+    return auth.user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
 def no_store(response: Response) -> None:
     """Responses with tokens or personal data must not be cached (docs/SECURITY.md §8)."""
     response.headers["Cache-Control"] = "no-store"

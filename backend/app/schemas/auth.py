@@ -1,20 +1,13 @@
 """Request and response bodies for /api/v1/auth (docs/API_DOCUMENTATION.md §3.1 to §3.3)."""
 
-import unicodedata
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models import User
-
-
-def _reject_control_characters(value: str) -> str:
-    if any(unicodedata.category(character) == "Cc" for character in value):
-        raise ValueError("must not contain control characters")
-    return value
-
+from app.schemas.common import DisplayName, ShortText
 
 # Basic shape only (name@domain.tld). Ownership is proven by email verification (D-21).
 Email = Annotated[
@@ -27,16 +20,7 @@ Email = Annotated[
         pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
     ),
 ]
-DisplayName = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
-    AfterValidator(_reject_control_characters),
-]
-DeviceName = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
-    AfterValidator(_reject_control_characters),
-]
+DeviceName = ShortText
 # Never stripped: spaces are allowed in passwords. The policy (10-128 characters after
 # normalisation, not common) is checked by the service; this limit only bounds the input.
 Password = Annotated[str, Field(min_length=1, max_length=256)]
