@@ -8,3 +8,5 @@ pydantic==2.14.4
 pydantic-settings==2.16.3
 python-dotenv==1.2.4
 alembic==1.20.1
+# Argon2id password hashing (decision D-06, T-102).
+argon2-cffi==25.1.0

@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 has started on `feature/m1-accounts` with the `users` table (part of T-101). Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is in progress on `feature/m1-accounts`: T-101 done, T-102 mostly done (common-password list pending). Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -69,8 +69,8 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 | ID | Item | Pri | Size |
 |---|---|---|---|
-| T-101 | users, refresh_tokens, profiles, notification_preferences tables (**in progress**: `users` and migration 0001 done 2026-12-02) | P0 | S |
-| T-102 | Password hashing + policy + common-password list | P0 | S |
+| T-101 | users, refresh_tokens, profiles, notification_preferences tables (**done** 2026-12-02: migrations `0001_users`, `0002_account_tables`) | P0 | S |
+| T-102 | Password hashing + policy + common-password list (**in progress**: Argon2id hashing, verification, rehash check, timing-safe dummy verification and length policy done 2026-12-02; common-password list waits for an approved source) | P0 | S |
 | T-103 | Register / login / refresh / logout / logout-all endpoints | P0 | M |
 | T-104 | `get_current_user`, route protection test (all routes 401 without token) | P0 | S |
 | T-105 | Rate limiting on auth endpoints | P0 | S |

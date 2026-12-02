@@ -49,8 +49,8 @@ SpendScope/
 │   │   ├── api/                 # HTTP layer
 │   │   │   ├── deps.py          # new: get_current_user, pagination (get_db is in core/database.py)
 │   │   │   └── v1/              # health.py [M0]; later auth.py, users.py, transactions.py, ...
-│   │   ├── core/                # config.py, database.py, errors.py, logging.py [M0]; security.py [M1]
-│   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate (base.py [M0], user.py [M1])
+│   │   ├── core/                # config.py, database.py, errors.py, logging.py [M0]; security.py [M1, password hashing done]
+│   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate (base.py [M0]; user, profile, notification_preferences, refresh_token [M1])
 │   │   ├── schemas/             # Pydantic request/response models
 │   │   ├── services/            # business logic per feature
 │   │   ├── repositories/        # data access, always user-scoped
@@ -180,7 +180,7 @@ HTTP request
 |---|---|
 | `core/config.py` | **[M0]** `Settings` via `pydantic-settings`, reads environment variables and the repository-root `.env`. Database URLs and the JWT secret are `SecretStr` (masked if printed). Refuses a placeholder or short `JWT_SECRET` outside development; database URLs must use the `postgresql+psycopg://` driver. |
 | `core/database.py` | **[M0]** SQLAlchemy 2.x engine (pre-ping, 5 s connect timeout, sessions in UTC) and session factory; `get_db` dependency (one session per request, never commits); `check_database` for readiness. |
-| `core/security.py` | **[M1]** Password hashing (Argon2id), JWT encode/decode, refresh token generation and hashing. |
+| `core/security.py` | **[M1]** Password hashing (Argon2id), JWT encode/decode, refresh token generation and hashing. Implemented so far: password hashing, verification (fails closed on corrupted hashes), rehash check, timing-safe dummy verification for unknown emails, and the length policy. |
 | `core/errors.py` | **[M0]** Domain exceptions (`NotFoundError`, `ConflictError`, `ValidationFailedError`, `ServiceUnavailableError`, base `AppError` with an overridable `code`) mapped to RFC 9457 problem responses. Framework errors (unknown route, wrong method, request validation, unexpected exceptions) use the same format, without stack traces or echoed input. |
 | `core/logging.py` | **[M0]** Structured JSON logs with request IDs and redaction of sensitive fields; request middleware that sets `X-Request-ID` and logs method, path, status and duration (no query strings). |
 

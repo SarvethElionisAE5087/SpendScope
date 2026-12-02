@@ -2,9 +2,10 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.core.database import create_db_engine, get_db
+from app.core.database import get_db
 from app.main import app
 
 
@@ -17,8 +18,12 @@ def test_ready_when_the_database_answers(client: TestClient) -> None:
 
 
 def test_not_ready_when_the_database_is_unreachable() -> None:
-    # Nothing listens on port 1, so the connection is refused quickly.
-    engine = create_db_engine("postgresql+psycopg://nobody:wrong-password@127.0.0.1:1/none")
+    # Nothing listens on port 1. Windows retries refused connections until the connect
+    # timeout, so use a 1 s timeout here instead of the app's 5 s.
+    engine = create_engine(
+        "postgresql+psycopg://nobody:wrong-password@127.0.0.1:1/none",
+        connect_args={"connect_timeout": 1},
+    )
 
     def unreachable_db() -> Iterator[Session]:
         with Session(engine) as session:

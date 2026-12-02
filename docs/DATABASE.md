@@ -145,6 +145,8 @@ All personal fields are optional. Registration asks only for email, password and
 
 Index: `(user_id, family_id)`.
 
+Implemented with `user_financial_profiles` (§4.2) and `notification_preferences` (§4.13) in migration `0002_account_tables` (`backend/app/models/refresh_token.py`, `profile.py`, `notification_preferences.py`). All three reference `users(id)` with `ON DELETE CASCADE`. The profile's currency, time zone and locale defaults are database defaults, so every insert gets the India defaults.
+
 ### 4.4 auth_tokens (email verification, password reset; Phase 2, required before public release)
 
 | Column | Type | Null | Notes |
@@ -438,7 +440,7 @@ class Transaction(Base):
 ## 7. Migrations
 
 - Alembic with autogenerate, reviewed by hand; one migration per feature PR. Revision files use sequential IDs and are named `<rev-id>_<slug>.py`, for example `alembic revision --autogenerate --rev-id 0001 -m "mvp core"` creates `0001_mvp_core.py`.
-- MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), then refresh_tokens, user_financial_profiles and notification_preferences (M1), categories, income_sources and transactions (M2), budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
+- MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), then categories, income_sources and transactions (M2), budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
 - Later migrations add auth_tokens, recurring_rules, receipts, notifications, email_outbox, ai_conversations, ai_messages. (`transactions.recurring_rule_id` FK is added with recurring_rules.)
 - Data seeding (default categories) is application code run at registration, not a migration.
 

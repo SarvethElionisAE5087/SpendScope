@@ -6,7 +6,9 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import verify_password
 from app.models import User
+from tests.factories import TEST_PASSWORD
 
 pytestmark = pytest.mark.integration
 
@@ -24,6 +26,10 @@ def test_factory_creates_a_valid_user_with_defaults(user_factory: Callable[..., 
 
 def test_factory_users_get_unique_emails(user_factory: Callable[..., User]) -> None:
     assert user_factory().email != user_factory().email
+
+
+def test_factory_users_have_the_shared_test_password(user_factory: Callable[..., User]) -> None:
+    assert verify_password(user_factory().password_hash, TEST_PASSWORD) is True
 
 
 def test_timestamps_are_set_by_the_database_in_utc(

@@ -29,9 +29,9 @@ SpendScope stores personal financial information. The guiding rules:
 
 ## 2. Password hashing
 
-- **Algorithm:** Argon2id (via `argon2-cffi` or `pwdlib[argon2]`, to be added when auth is implemented). Starting parameters: memory 64 MiB, time cost 3, parallelism 1; tune so one hash takes about 250–500 ms on the production host.
+- **Algorithm:** Argon2id via `argon2-cffi` 25.1.0 (implemented in `backend/app/core/security.py`, T-102). Starting parameters: memory 64 MiB, time cost 3, parallelism 1, set explicitly rather than relying on library defaults (the library's default parallelism is 4). Tune so one hash takes about 250–500 ms on the production host; on the development PC one hash takes about 0.2 s.
 - Hashes are stored in the encoded PHC format (`$argon2id$v=19$m=65536,t=3,p=1$...`), which includes the salt and parameters. On login, if parameters are outdated, rehash transparently.
-- **Policy:** minimum 10 characters, maximum 128, all characters allowed including spaces and Unicode (normalised to NFKC). No composition rules. Reject the top ~100k common/breached passwords (local list; optional k-anonymity check against Have I Been Pwned's range API, which never sends the full password or full hash).
+- **Policy:** minimum 10 characters, maximum 128, all characters allowed including spaces and Unicode (normalised to NFKC). No composition rules. Reject the top ~100k common/breached passwords (local list; optional k-anonymity check against Have I Been Pwned's range API, which never sends the full password or full hash). Length rules and NFKC normalisation are implemented (`check_password_policy`); the common-password list is pending an approved source.
 - Login compares in constant time (handled by the library) and performs a dummy hash for unknown emails so response time does not reveal whether an account exists.
 - Password change and reset revoke all other sessions.
 - Passwords are never logged, never returned, and never sent in emails.

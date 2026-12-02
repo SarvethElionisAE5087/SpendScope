@@ -1,17 +1,24 @@
 """Builders for test data. Objects are flushed inside the test's rolled-back session."""
 
+from functools import cache
 from itertools import count
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.security import hash_password
 from app.models import User
 
-# Not an Argon2id hash: password hashing arrives with T-102. No password can match it, so
-# factory users cannot log in until the factory hashes a known test password.
-PLACEHOLDER_PASSWORD_HASH = "test-only-not-a-password-hash"
+# Every factory user has this password, so tests can log in as them.
+TEST_PASSWORD = "test-password-not-secret"
 
 _sequence = count(1)
+
+
+@cache
+def _test_password_hash() -> str:
+    """Argon2id is deliberately slow (about 0.1 to 0.5 s), so hash the shared password once."""
+    return hash_password(TEST_PASSWORD)
 
 
 def make_user(session: Session, **overrides: Any) -> User:
@@ -20,7 +27,7 @@ def make_user(session: Session, **overrides: Any) -> User:
     values: dict[str, Any] = {
         "email": f"user{number}@example.test",
         "display_name": f"Test User {number}",
-        "password_hash": PLACEHOLDER_PASSWORD_HASH,
+        "password_hash": _test_password_hash(),
         **overrides,
     }
     user = User(**values)
