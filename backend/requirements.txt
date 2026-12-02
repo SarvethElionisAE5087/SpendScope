@@ -1,9 +1,10 @@
-fastapi
-uvicorn[standard]
-sqlalchemy
-psycopg[binary]
-pydantic-settings
-python-dotenv
-alembic
-pytest
-httpx
+# Runtime dependencies, pinned to the versions verified in backend/.venv (T-001).
+# Test and code-quality tools are in requirements-dev.txt.
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+sqlalchemy==2.1.9
+psycopg[binary]==3.3.9
+pydantic==2.14.4
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+alembic==1.20.1

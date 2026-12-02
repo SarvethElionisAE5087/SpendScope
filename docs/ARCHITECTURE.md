@@ -47,9 +47,9 @@ SpendScope/
 │   ├── app/
 │   │   ├── main.py              # app factory, router registration, middleware
 │   │   ├── api/                 # HTTP layer
-│   │   │   ├── deps.py          # new: get_db, get_current_user, pagination
-│   │   │   └── v1/              # new: auth.py, users.py, transactions.py, ...
-│   │   ├── core/                # config.py, security.py, logging.py, errors.py, database.py
+│   │   │   ├── deps.py          # new: get_current_user, pagination (get_db is in core/database.py)
+│   │   │   └── v1/              # health.py [M0]; later auth.py, users.py, transactions.py, ...
+│   │   ├── core/                # config.py, database.py, errors.py, logging.py [M0]; security.py [M1]
 │   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate
 │   │   ├── schemas/             # Pydantic request/response models
 │   │   ├── services/            # business logic per feature
@@ -57,9 +57,11 @@ SpendScope/
 │   │   ├── integrations/        # new: llm/, ocr/, email/, storage/
 │   │   ├── jobs/                # new: recurring.py, notifications.py, reports.py, __main__.py
 │   │   └── utils/               # money.py, dates.py, csv helpers
-│   ├── alembic/                 # new: migrations
-│   ├── tests/                   # unit/, integration/ (pytest)
-│   └── requirements.txt         # to be pinned
+│   ├── alembic/                 # migrations [M0; no revisions yet]
+│   ├── tests/                   # pytest; database tests marked `integration`
+│   ├── pyproject.toml           # pytest, ruff and mypy configuration [M0]
+│   ├── requirements.txt         # pinned runtime dependencies [M0]
+│   └── requirements-dev.txt     # test and code-quality tools [M0]
 ├── frontend/spendscope_app/     # Flutter app, Android + Windows targets (M0 shell implemented, see §3)
 ├── docs/
 ├── scripts/
@@ -176,11 +178,11 @@ HTTP request
 
 | File | Responsibility |
 |---|---|
-| `core/config.py` | `Settings` via `pydantic-settings`, reads env / `.env` (already in `.env.example`). Fails fast if required secrets are missing outside development. |
-| `core/database.py` | SQLAlchemy 2.x engine and session factory; `get_db` dependency. |
-| `core/security.py` | Password hashing (Argon2id), JWT encode/decode, refresh token generation and hashing. |
-| `core/errors.py` | Domain exceptions (`NotFound`, `Conflict`, `ValidationFailed`) mapped to RFC 9457 problem responses. |
-| `core/logging.py` | Structured JSON logs with redaction of sensitive fields. |
+| `core/config.py` | **[M0]** `Settings` via `pydantic-settings`, reads environment variables and the repository-root `.env`. Database URLs and the JWT secret are `SecretStr` (masked if printed). Refuses a placeholder or short `JWT_SECRET` outside development; database URLs must use the `postgresql+psycopg://` driver. |
+| `core/database.py` | **[M0]** SQLAlchemy 2.x engine (pre-ping, 5 s connect timeout, sessions in UTC) and session factory; `get_db` dependency (one session per request, never commits); `check_database` for readiness. |
+| `core/security.py` | **[M1]** Password hashing (Argon2id), JWT encode/decode, refresh token generation and hashing. |
+| `core/errors.py` | **[M0]** Domain exceptions (`NotFoundError`, `ConflictError`, `ValidationFailedError`, `ServiceUnavailableError`, base `AppError` with an overridable `code`) mapped to RFC 9457 problem responses. Framework errors (unknown route, wrong method, request validation, unexpected exceptions) use the same format, without stack traces or echoed input. |
+| `core/logging.py` | **[M0]** Structured JSON logs with request IDs and redaction of sensitive fields; request middleware that sets `X-Request-ID` and logs method, path, status and duration (no query strings). |
 
 ### 4.3 Sync vs async
 
@@ -195,7 +197,7 @@ Recommendation: a **job runner inside the same codebase**, started as a second p
 ## 5. Database communication
 
 - SQLAlchemy 2.x ORM with typed `Mapped[...]` models; psycopg 3 driver (`postgresql+psycopg://`, already in `.env.example`).
-- Alembic migrations for every schema change; no `create_all()` outside tests.
+- Alembic migrations for every schema change; no `create_all()` outside tests. `alembic/env.py` takes the URL from the app settings (never from `alembic.ini`), and tests apply all migrations to the test database before running. A test runs `alembic check`, so a model change without a migration fails the test suite.
 - One session per request via dependency; services control transaction boundaries.
 - Repositories expose methods that **require** `user_id` (for example `get(user_id, transaction_id)`), so an unscoped query cannot be written by accident.
 - Aggregations for analytics are done in SQL (`SUM`, `GROUP BY` on indexed columns), not in Python loops.

@@ -120,7 +120,7 @@ Responses for another user's IDs are `404 Not Found`, identical to non-existent 
 
 - Backend secrets come from environment variables loaded by `pydantic-settings` (`DATABASE_URL`, `JWT_SECRET`, `AI_API_KEY`, `EMAIL_PASSWORD`, OCR keys). The existing `.env.example` contains placeholders only and is the template.
 - Real `.env` files are ignored by Git (already configured in `.gitignore`, including keystores and `key.properties`).
-- The settings loader refuses to start in non-development environments if `JWT_SECRET` is a placeholder or shorter than 32 bytes, or if `DEBUG` is on.
+- The settings loader refuses to start in non-development environments if `JWT_SECRET` is a placeholder or shorter than 32 bytes (implemented in `backend/app/core/config.py`). There is no `DEBUG` setting: FastAPI's debug mode, which shows stack traces to clients, is never enabled. Database URLs and secrets are held as `SecretStr`, so they are masked if settings are printed or logged.
 - Generate secrets locally, for example `python -c "import secrets; print(secrets.token_urlsafe(48))"`; never reuse between environments.
 - Production: use the hosting platform's secret store; rotate keys on staff change or suspected leak.
 - Enable GitHub secret scanning and push protection when a remote is added; add a pre-commit secret scan (e.g. `gitleaks`) later.
@@ -148,7 +148,7 @@ Responses for another user's IDs are `404 Not Found`, identical to non-existent 
 - **Security headers:** `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on authenticated responses, `Referrer-Policy: no-referrer`.
 - **Error handling:** generic messages; no stack traces, SQL, or internal IDs in responses. `request_id` for support.
 - **OpenAPI docs** (`/docs`, `/redoc`) disabled or protected in production.
-- **Dependencies:** pin versions in `requirements.txt` (currently unpinned) and in `pubspec.lock`; run `pip-audit` and Dependabot once a remote exists.
+- **Dependencies:** versions are pinned in `requirements.txt` (runtime, since T-001), `requirements-dev.txt` (tools) and `pubspec.lock`. Run `pip-audit` and Dependabot once a remote exists. Transitive Python dependencies are not yet locked; consider a lock file (for example `pip-tools`) before deployment.
 - **Idempotency keys** prevent duplicate financial records on retries.
 - **Audit logging** of security events (login success/failure, refresh reuse, password change, account deletion, data export) without sensitive payloads.
 
@@ -157,7 +157,7 @@ Responses for another user's IDs are `404 Not Found`, identical to non-existent 
 - **Data minimisation:** only email, password hash and display name are required. Date of birth, names, occupation, household data are optional and can be cleared at any time. Registration asks for no income data. Expected income is recorded only if the user chooses to, on income sources (D-20).
 - **Encryption in transit:** TLS 1.2+ everywhere, including database connections in production (`sslmode=require`).
 - **Encryption at rest:** managed PostgreSQL and object storage with encryption at rest enabled; backups encrypted.
-- **Logging:** structured logs exclude request bodies for financial endpoints; a redaction filter removes `password`, `token`, `authorization`, `amount`, `note`, `merchant`, email addresses and OCR text. Error trackers (if added) must have PII scrubbing on.
+- **Logging:** structured logs exclude request bodies for financial endpoints; a redaction filter removes `password`, `token`, `authorization`, `amount`, `note`, `merchant`, email addresses and OCR text. Error trackers (if added) must have PII scrubbing on. Implemented in `backend/app/core/logging.py`. Request logs record method, path, status and duration but never query strings, and Uvicorn's access log and httpx's per-request INFO logs are turned off for the same reason.
 - **Retention:** receipts kept until the user deletes them or the account; AI conversations 180 days by default; email outbox payloads 30 days; export files 7 days; security logs 90 days.
 - **User rights:** in-app data export (F-14) and account deletion. Deletion revokes sessions immediately, then purges data, files and AI history within 30 days (grace period allows cancellation).
 - **Privacy notice and consent:** clear notice at registration; explicit, separate opt-in for the AI assistant and for any cloud OCR that sends images to a third party. The primary market is India (D-15, approved 2026-12-02), so the baseline is India's Digital Personal Data Protection Act 2023: notice, consent, purpose limitation, correction and erasure rights, and breach notification. Check GDPR if EU users are targeted later.

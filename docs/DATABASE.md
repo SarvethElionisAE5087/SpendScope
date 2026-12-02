@@ -22,7 +22,8 @@
 | Soft delete | `deleted_at TIMESTAMPTZ NULL` on tables that will sync offline (transactions, categories, income sources, budgets, goals, contributions, recurring rules). Queries exclude deleted rows by default. |
 | Enums | Stored as `VARCHAR` + `CHECK` constraint (simpler Alembic migrations than native PG enums). |
 | Optional data | Optional personal fields are nullable with no default value; the app must never require them. |
-| Naming | `snake_case`, plural table names, `<table>_<column>_idx` / `_uq` / `_ck` / `_fk` constraint names via SQLAlchemy naming convention. |
+| Naming | `snake_case`, plural table names, `<table>_<column>_idx` / `_uq` / `_ck` / `_fk` constraint names via SQLAlchemy naming convention (implemented in `backend/app/models/base.py`). |
+| Collation | The local development cluster uses PostgreSQL's built-in `C.UTF-8` locale: `lower()`/`upper()` handle all Unicode letters (as the case-insensitive unique indexes need), and text sorts by code point. Language-aware ordering for display, such as category names, is done in the app or with an explicit ICU collation. The production collation is chosen with hosting (D-12). |
 
 ## 2. Entity relationship overview
 
@@ -434,7 +435,7 @@ class Transaction(Base):
 
 ## 7. Migrations
 
-- Alembic with autogenerate, reviewed by hand; one migration per feature PR.
+- Alembic with autogenerate, reviewed by hand; one migration per feature PR. Revision files use sequential IDs and are named `<rev-id>_<slug>.py`, for example `alembic revision --autogenerate --rev-id 0001 -m "mvp core"` creates `0001_mvp_core.py`.
 - Migration 0001 (MVP core): users, refresh_tokens, user_financial_profiles, notification_preferences, categories, income_sources, transactions, budgets, savings_goals, goal_contributions, report_exports.
 - Later migrations add auth_tokens, recurring_rules, receipts, notifications, email_outbox, ai_conversations, ai_messages. (`transactions.recurring_rule_id` FK is added with recurring_rules.)
 - Data seeding (default categories) is application code run at registration, not a migration.

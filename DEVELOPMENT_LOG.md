@@ -8,30 +8,33 @@
 - Flutter 3.50.1 (stable) and Dart 3.14.0 at `C:\flutter_windows_3.50.1-stable\flutter`; its `bin` folder is on the user PATH. Terminals opened from an app that started before the PATH change may not find `flutter`; use the full path to `flutter.bat` there.
 - Android SDK at `C:\Android\Sdk`: platforms 36 and 37, build-tools 36.0.0, NDK 28.2.13676358, licences accepted. `ANDROID_HOME` and the user PATH (`platform-tools`, `cmdline-tools\latest\bin`) point to it.
 - Android Studio 2026.2.2 with its bundled JDK (OpenJDK 25); its SDK location is `C:\Android\Sdk`. Emulator AVD `Medium_Phone_API_37.0` (device ID `emulator-5554`).
-- Not installed: Visual Studio "Desktop development with C++" (needed for Windows builds), PostgreSQL, Docker.
+- PostgreSQL 18.7 (EDB binaries) at `C:\PostgreSQL\18`, data in `C:\PostgreSQL\18\data`, `bin` on the user PATH. Listens on localhost only, port 5432, SCRAM password authentication, UTF-8 with the built-in `C.UTF-8` locale. Role `spendscope` (login only, not superuser) owns the databases `spendscope` and `spendscope_test`. Passwords are in `%APPDATA%\postgresql\pgpass.conf` (read automatically by `psql` and the driver) and in the repository's `.env` (ignored by Git).
+- Git: `main` is the default branch; work happens on feature branches.
+- Not installed: Visual Studio "Desktop development with C++" (needed for Windows builds), Docker.
 
 ### Completed
 
-- Planning documents and decision record in `docs/`.
-- Backend scaffold: `GET /health` with one passing test.
+- Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
+- M0 backend work: T-001 – T-007 (user factory deferred to M1) and T-009.
 
 ### Pending
 
-- Install PostgreSQL locally (approved 2026-12-02), then backend M0 foundations T-001 – T-009 and the Dart `Money` type (T-012).
-- M1 accounts (registration, login, onboarding) after the backend foundations.
+- Start the PostgreSQL Windows service once (`Start-Service postgresql-x64-18` as administrator, or reboot). It is registered and its permissions are fixed (see the 2026-12-02 PostgreSQL entry below).
+- CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
+- M1 accounts (registration, login, onboarding).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
-- Proposed decisions D-08, D-13, D-14, D-16 and D-17 are still "Proposed"; they apply unless changed.
 
 ### Known issues
 
 - The Windows target has never been built. Its responsive layout is covered only by widget tests at desktop window sizes.
 - Gradle cannot install the Android NDK automatically: `sdkmanager` in cmdline-tools 23.0 is a wrapper around the new Android CLI that splits Flutter's `ndk;<version>` argument at the semicolon. Install NDK versions through Android Studio's SDK Manager.
 - Memory is tight with 15.7 GB RAM: `android/gradle.properties` allows Gradle up to 8 GB (Flutter template default, unchanged). Running the emulator, Android Studio and Gradle together once exhausted memory. Run builds in the foreground and close Android Studio when not needed. An emulator started from Android Studio shuts down when Android Studio closes; `flutter emulators --launch Medium_Phone_API_37.0` starts it independently.
-- `backend/requirements.txt` is unpinned (T-001).
+- PostgreSQL is not running until the `postgresql-x64-18` service is started once (administrator) or the PC restarts; backend integration tests and the readiness check fail until then.
+- Python runtime dependencies are pinned, but their own dependencies are not locked yet (consider `pip-tools` before deployment).
 - Before any release: replace the default Flutter launcher icon, change the `com.example.spendscope_app` application ID, and update the product name in `windows/runner/Runner.rc`.
 - The light/dark theme choice is not saved between app launches (needs `core/storage`).
-- Unused copies that can be deleted by the owner: the old Android SDK at `%LOCALAPPDATA%\Android\sdk` (4.3 GB), a second Flutter SDK at `%USERPROFILE%\OneDrive\Documents\flutter`, and `C:\flutter_windows_3.50.1-stable.zip`.
+- Unused copies that can be deleted by the owner: the old Android SDK at `%LOCALAPPDATA%\Android\sdk` (4.3 GB), a second Flutter SDK at `%USERPROFILE%\OneDrive\Documents\flutter`, `C:\flutter_windows_3.50.1-stable.zip`, and `%USERPROFILE%\Downloads\postgresql-18.7-2-windows-x64-binaries.zip` (already extracted).
 
 ## 2026-11-29 – Initial scaffold
 
@@ -100,3 +103,43 @@ No application code, dependencies, system settings, credentials or Git history w
 - **Documentation:** README.md, ARCHITECTURE.md (Flutter structure, installed packages, Material library note, NDK note), FEATURE_BACKLOG.md (T-010 and T-011 done, T-013 added, blockers refreshed; milestone numbering unchanged) and the Flutter app README were updated to match the code.
 - **Git:** this entry is part of the initial baseline commit, the repository's first commit.
 - **Next:** install PostgreSQL locally, then backend foundations T-001 – T-009.
+
+## 2026-12-02 – Decisions and Git workflow
+
+- The product owner approved D-08 (job process with PostgreSQL as the queue), D-13 (real PostgreSQL for tests), D-14 (MVP scope), D-16 (no Row-Level Security in the MVP) and D-17 (separate goal contributions table) unchanged. DECISIONS.md and ARCHITECTURE.md §13 were updated.
+- Renamed the default branch `master` to `main`. Backend foundation work is on `feature/m0-backend-foundation`. Commits need the owner's approval.
+
+## 2026-12-02 – Local PostgreSQL setup
+
+- **Source:** the owner downloaded the official EDB binaries ZIP (`postgresql-18.7-2-windows-x64-binaries.zip`). The extracted copy matched the ZIP (20,720 files, 970 MB). Key executables are signed by EnterpriseDB Corporation and report version 18.7.
+- **Location:** moved from `%USERPROFILE%\OneDrive\Documents\pgsql` to `C:\PostgreSQL\18`; a live database must not sit in a OneDrive-synced folder. Added `C:\PostgreSQL\18\bin` to the user PATH; the system PATH was not changed.
+- **Passwords:** two random passwords were generated with Python's `secrets` module, one for the `postgres` superuser and one for the `spendscope` role. They were never printed or passed on a command line. Both are in `%APPDATA%\postgresql\pgpass.conf`. The app role's password is also in the repository's `.env` (ignored by Git). `initdb` received the superuser password through a temporary file that was deleted immediately.
+- **Cluster:** `initdb -E UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8 --locale=C -A scram-sha-256`. Data checksums are on. `pg_hba.conf` requires SCRAM passwords for local connections only.
+- **Configuration:** `postgresql.conf` got `listen_addresses = 'localhost'`, `port = 5432`, `password_encryption = scram-sha-256` and `logging_collector = on` (logs in `data\log`). The server listens on 127.0.0.1 and ::1 only.
+- **Data folder permissions:** the inherited permissions on `C:\PostgreSQL\18\data` included "Everyone: delete subfolders and files". They were replaced with full control for SYSTEM, Administrators, the owner's account and NETWORK SERVICE (the account the Windows service will run as).
+- **Databases:** role `spendscope` (LOGIN; not superuser; cannot create databases or roles) owns the databases `spendscope` and `spendscope_test`. A wrong password is rejected, and logins as `spendscope` work through `pgpass.conf`.
+- **Windows service (pending, needs administrator rights).** The server currently runs as a normal process started by `pg_ctl`. To make it a service that starts with Windows, run these in **PowerShell as administrator**:
+
+  ```powershell
+  & "C:\PostgreSQL\18\bin\pg_ctl.exe" stop -D "C:\PostgreSQL\18\data" -m fast
+  & "C:\PostgreSQL\18\bin\pg_ctl.exe" register -N "postgresql-x64-18" -U "NT AUTHORITY\NetworkService" -D "C:\PostgreSQL\18\data" -S auto
+  Start-Service postgresql-x64-18
+  Get-Service postgresql-x64-18
+  & "C:\PostgreSQL\18\bin\pg_isready.exe" -h localhost
+  ```
+
+  The service runs as NETWORK SERVICE, a low-privilege built-in account, rather than the all-powerful LocalSystem.
+
+- **Service registration result:** the owner ran these commands at 16:13. The service was registered (automatic start, NETWORK SERVICE), but the first start failed with "Access is denied" (System log event 7000). Cause: moving the folder out of OneDrive kept the OneDrive profile permissions (SYSTEM, Administrators and the owner only), so NETWORK SERVICE could not run `pg_ctl.exe`. Fix: `C:\PostgreSQL\18` now has explicit permissions: full control for SYSTEM, Administrators and the owner; read and execute for Users and NETWORK SERVICE. The "Everyone: delete" entry was removed; the data folder keeps its own permissions. The service then needs one more start, either `Start-Service postgresql-x64-18` as administrator or a reboot (it starts automatically).
+
+## 2026-12-02 – M0 backend foundations (T-001 – T-007, T-009)
+
+- **T-001:** `requirements.txt` holds pinned runtime dependencies. The new `requirements-dev.txt` holds pytest and httpx, moved out of the runtime list, plus ruff 0.17.6 and mypy 2.4.1, installed with owner approval. `httpx2` 2.17.0 was added with owner approval because Starlette 1.10 deprecates `httpx` for its test client. Before installing it, its PyPI metadata was checked: pydantic organisation, published by a Starlette maintainer. `pydantic` and `python-dotenv` are now listed explicitly because the code uses them directly.
+- **T-002:** `app/core/config.py`. Settings come from environment variables and the repository-root `.env`. Database URLs and `JWT_SECRET` are `SecretStr`. Outside development, a placeholder or short `JWT_SECRET` is refused. URLs must use `postgresql+psycopg://`. `.env.example` gained `ENVIRONMENT`, `LOG_LEVEL` and `TEST_DATABASE_URL`.
+- **T-003:** `app/core/database.py`: engine with pre-ping, a 5 s connect timeout and UTC sessions; the `get_db` dependency (never commits); `check_database`.
+- **T-004:** Alembic. `alembic/env.py` reads the URL from settings, never from `alembic.ini`. The constraint naming convention is in `app/models/base.py`. Files are named `<rev-id>_<slug>.py`. No migrations yet.
+- **T-005:** `app/core/errors.py` returns RFC 9457 problem+json for domain errors, validation errors (field names only, no echoed input), unknown routes, wrong methods and unexpected errors (generic message). `app/core/logging.py` provides JSON logs with request IDs, redaction of sensitive fields, emails and bearer tokens, a request summary without query strings, and turns off Uvicorn's access log and httpx's per-request INFO log.
+- **T-006:** `app/api/v1/` router with `GET /api/v1/health/ready` (database check, 503 problem when unreachable); `GET /health` unchanged. `main.py` is now an app factory; interactive docs are off when `ENVIRONMENT=production`.
+- **T-007:** `tests/conftest.py` and `tests/support.py`. Migrations are applied once to `spendscope_test`, each test runs in a transaction that is always rolled back (commits become savepoints), and a `client` fixture is provided. Tests refuse any test URL that is not a separate `*_test` database. The user factory waits for the `users` table (T-101).
+- **T-009:** ruff (lint, including the bandit security rules, and formatting) and mypy (strict, with the pydantic plugin) are configured in `backend/pyproject.toml`.
+- **Verification:** `pytest` passed (31 tests, 4 of them integration tests against `spendscope_test`). `ruff format --check` and `ruff check` report no issues. `mypy` (strict) reports no issues in 24 files. Against the development database, `GET /api/v1/health/ready` returned 200, and `alembic current` and `alembic check` succeeded.

@@ -22,7 +22,7 @@ SpendScope is a cross-platform personal finance application for Android and Wind
 |---|---|
 | Planning | Product, architecture, database, API, security and backlog documents in `docs/`; decisions recorded in `docs/DECISIONS.md` |
 | Flutter app (M0) | Done: welcome screen, light and dark themes, responsive layout, navigation, login and registration placeholders. Runs on the Android emulator. |
-| Backend | Scaffold only: `GET /health` with one test. Foundations (settings, database, migrations) are next (backlog T-001 – T-009). |
+| Backend | M0 foundations done: settings, PostgreSQL sessions, Alembic, problem+json errors, request IDs and redacted JSON logs, readiness endpoint, tests against a real test database, ruff and mypy. No feature endpoints yet; M1 (accounts) is next. |
 | Windows desktop build | Not yet possible: requires Visual Studio with the "Desktop development with C++" workload |
 
 Primary market: India (INR, en-IN, Asia/Kolkata defaults). See `DEVELOPMENT_LOG.md` for the detailed status and history.
@@ -53,14 +53,27 @@ See `frontend/spendscope_app/README.md` for details.
 
 ### Backend
 
-From `backend`, using the existing virtual environment:
+Requirements: Python 3.12 and PostgreSQL 18 running on `localhost:5432`, with an app role and two databases (`spendscope` and `spendscope_test`). Settings come from environment variables or a `.env` file in the repository root. Copy `.env.example` to `.env` and fill in `DATABASE_URL` and `TEST_DATABASE_URL`. `.env.example` contains placeholders only; never commit a real `.env`.
+
+From `backend`:
 
 ```powershell
-.venv\Scripts\python -m pytest
-.venv\Scripts\python -m uvicorn app.main:app --reload   # then open http://127.0.0.1:8000/health
+python -m venv .venv                                   # first time only
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m alembic upgrade head            # apply database migrations
+.venv\Scripts\python -m uvicorn app.main:app --reload   # http://127.0.0.1:8000/health
 ```
 
-Secrets are read from environment variables. `.env.example` contains placeholders only; never commit a real `.env`.
+Checks to run before every commit:
+
+```powershell
+.venv\Scripts\python -m pytest            # unit and integration tests (integration tests use spendscope_test)
+.venv\Scripts\python -m ruff format --check .
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m mypy              # strict type checking
+```
+
+Endpoints today: `GET /health` (liveness) and `GET /api/v1/health/ready` (checks the database). Interactive API docs are at `/docs` outside production.
 
 ## Documentation
 

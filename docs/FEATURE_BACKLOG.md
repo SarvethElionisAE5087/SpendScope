@@ -29,17 +29,17 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work (T-001 – T-009, T-012) has not started; it waits on a local PostgreSQL install. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote), the Dart `Money` type (T-012), and the user factory in T-007 (needs the `users` table from M1). Local PostgreSQL 18.7 is installed. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
 ## 2. What to build first
 
-1. **M0 backend foundations** can start now; it does not need Flutter or Android Studio.
-   1. Pin `requirements.txt` to the versions already installed in `backend/.venv`.
-   2. `core/config.py` (Settings from env), `core/database.py`, Alembic init.
+1. **M0 backend foundations: done (2026-12-02),** apart from CI (T-008).
+   1. Pinned `requirements.txt`; development tools in `requirements-dev.txt`.
+   2. `core/config.py` (Settings from env), `core/database.py`, Alembic.
    3. Error handling (problem+json), request ID and logging middleware.
-   4. Test setup against a PostgreSQL test database (requires PostgreSQL installed locally; installation approved 2026-12-02, not installed yet).
+   4. Test setup against the local PostgreSQL test database `spendscope_test`.
 2. **Auth (M1 backend)**: users, refresh tokens, register/login/refresh/logout, `get_current_user`, two-user isolation test helpers. Everything else depends on this.
 3. **Categories → transactions (M2 backend)**: the core data the rest of the product reads.
 4. **Flutter M0: done.** `frontend/spendscope_app` exists with Android and Windows targets, the app shell (theme, routing, state, API client foundation), the welcome screen and auth placeholders. The real auth screens are built against the M1 backend (T-108). Windows builds still need the Visual Studio C++ workload.
@@ -51,15 +51,15 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 | ID | Item | Pri | Size | Notes |
 |---|---|---|---|---|
-| T-001 | Pin backend dependencies | P0 | S | Use installed versions (FastAPI 0.165.0, SQLAlchemy 2.1.9, Pydantic 2.14.4, pydantic-settings 2.16.3, Alembic 1.20.1, psycopg 3.3.9, Uvicorn 0.55.0, pytest 9.2.0, httpx 0.29.0) |
-| T-002 | Settings module with env validation | P0 | S | Reads existing `.env.example` keys |
-| T-003 | Database engine/session + `get_db` | P0 | S | |
-| T-004 | Alembic setup with naming conventions | P0 | S | |
-| T-005 | Problem+json error handlers, request ID middleware, redacting logger | P0 | S | |
-| T-006 | `/api/v1` router + readiness endpoint | P0 | S | keep existing `/health` |
-| T-007 | Test fixtures: test DB, transactional rollback per test, API client, user factory | P0 | M | |
+| T-001 | Pin backend dependencies | P0 | S | **Done** 2026-12-02. Runtime pins in `requirements.txt` (FastAPI 0.165.0, SQLAlchemy 2.1.9, Pydantic 2.14.4, pydantic-settings 2.16.3, Alembic 1.20.1, psycopg 3.3.9, Uvicorn 0.55.0); pytest 9.2.0, httpx 0.29.0, ruff and mypy in `requirements-dev.txt` |
+| T-002 | Settings module with env validation | P0 | S | **Done** 2026-12-02. `core/config.py`; secrets masked; weak `JWT_SECRET` refused outside development |
+| T-003 | Database engine/session + `get_db` | P0 | S | **Done** 2026-12-02. `core/database.py`; sessions in UTC; services commit |
+| T-004 | Alembic setup with naming conventions | P0 | S | **Done** 2026-12-02. URL from settings, naming convention in `models/base.py`, files named `<rev-id>_<slug>.py`; no migrations yet |
+| T-005 | Problem+json error handlers, request ID middleware, redacting logger | P0 | S | **Done** 2026-12-02. `core/errors.py`, `core/logging.py` |
+| T-006 | `/api/v1` router + readiness endpoint | P0 | S | **Done** 2026-12-02. `GET /api/v1/health/ready`; `/health` unchanged |
+| T-007 | Test fixtures: test DB, transactional rollback per test, API client, user factory | P0 | M | **Done** 2026-12-02 except the user factory, which is added with the `users` table (T-101) |
 | T-008 | GitHub Actions CI (lint, type check, tests) | P1 | S | when a remote exists |
-| T-009 | Ruff + mypy configuration | P1 | S | dev dependencies need approval |
+| T-009 | Ruff + mypy configuration | P1 | S | **Done** 2026-12-02. ruff 0.17.6 and mypy 2.4.1 (strict, pydantic plugin) configured in `backend/pyproject.toml` |
 | T-010 | Flutter project init (Android + Windows) | P0 | S | **Done** 2026-11-30. Runs on the Android emulator; Windows build waits for the VS C++ workload |
 | T-011 | Flutter app shell: theme, go_router, Riverpod, Dio client, env config | P0 | M | **Done** 2026-11-30. Light/dark Material 3 themes, routing, Riverpod, Dio base client (no requests yet), `API_BASE_URL` dart-define |
 | T-012 | `Money` type in Dart over `Decimal`, formatting by locale | P0 | S | |
@@ -173,7 +173,7 @@ Environment status verified on 2026-12-02. Setup history and machine-specific pa
 | Android Studio | T-010 onward (Flutter Android) | Done: installed, SDK location set to the migrated SDK |
 | Android SDK, command-line tools, licences, JDK | T-010 onward (Flutter Android) | Done: SDK in a path without spaces, platforms 36 and 37, NDK 28.2.13676358, licences accepted, JDK from Android Studio. Install NDK versions manually; automatic install is broken (ARCHITECTURE §14.11) |
 | Visual Studio with "Desktop development with C++" | Flutter Windows builds | **Not installed** (`flutter doctor`, 2026-12-02); install needs owner approval |
-| PostgreSQL (local) | T-003, T-004, T-007 and all DB work | **Not installed**; installation approved 2026-12-02 |
+| PostgreSQL (local) | T-003, T-004, T-007 and all DB work | Done: PostgreSQL 18.7 at `C:\PostgreSQL\18`, localhost only; databases `spendscope` and `spendscope_test`. Windows service registration needs one elevated command (DEVELOPMENT_LOG.md) |
 | Primary market confirmation (D-15) | Default currency/locale/time zone, default categories, privacy baseline | Done: India approved 2026-12-02 (INR, en-IN, Asia/Kolkata) |
 | Outstanding decisions | Various | See [DECISIONS.md](DECISIONS.md) §3 and §4 |
 | AI, OCR, email and hosting providers | M4 hosting, M5–M8 | Deliberately deferred; provider-independent interfaces kept |

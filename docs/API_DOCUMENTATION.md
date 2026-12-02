@@ -6,7 +6,7 @@
 | Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
 | Date | 2026-12-02 |
 | Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
-| Implemented today | `GET /health` only (outside `/api/v1`) |
+| Implemented today | `GET /health` (outside `/api/v1`) and `GET /api/v1/health/ready`; the error format below and the `X-Request-ID` response header apply to every endpoint |
 
 ## 1. Conventions
 
@@ -51,12 +51,16 @@ Content-Type: application/problem+json
 | 401 | `not_authenticated`, `token_expired`, `invalid_credentials` |
 | 403 | `email_not_verified`, `ai_not_enabled` |
 | 404 | `not_found` |
+| 405 | `method_not_allowed` (with an `Allow` header) |
 | 409 | `conflict`, `email_taken`, `duplicate_budget` |
 | 413 | `file_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `validation_error` |
 | 429 | `rate_limited`, `ai_quota_exceeded` |
-| 503 | `provider_unavailable` (OCR, LLM, email) |
+| 500 | `internal_error` (generic message only; quote the `request_id` when reporting) |
+| 503 | `provider_unavailable` (OCR, LLM, email), `service_unavailable` (database unreachable) |
+
+Every response carries an `X-Request-ID` header, and problem bodies repeat it as `request_id`. A client may send its own `X-Request-ID` (8–64 letters, digits or hyphens); other values are replaced with a generated ID.
 
 ## 2. Endpoint index
 
@@ -66,8 +70,8 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| GET | `/health` | done | Liveness (exists today) |
-| GET | `/api/v1/health/ready` | M | Readiness incl. DB check |
+| GET | `/health` | done | Liveness: `{"status": "healthy", "application": "SpendScope"}`; does not touch the database |
+| GET | `/api/v1/health/ready` | done | Readiness: `200 {"status": "ready", "database": "ok"}`, or `503 service_unavailable` when the database does not answer |
 
 ### Authentication
 
