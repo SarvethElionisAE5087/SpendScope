@@ -77,6 +77,16 @@ No email, name, or financial data in the JWT; it is only base64-encoded, not enc
 - `logout` revokes the current family; `logout-all` and password change revoke all families.
 - Users can see and revoke devices (`/auth/sessions`, Phase 2).
 
+### 3.4a Implementation status (T-103, T-104)
+
+- **Code locations:** tokens in `backend/app/core/security.py`, flows in `backend/app/services/auth_service.py`, and the `get_auth_context` dependency in `backend/app/api/deps.py`.
+- **Access tokens** are HS256 JWTs signed with PyJWT 2.15.1, carrying the claims in §3.1 (`jti` is 128 random bits). Decoding accepts only HS256, requires all claims, checks `iss`, `aud` and `type`, allows 30 s of clock skew, and reports expiry separately as `token_expired`.
+- **Refresh tokens** are `rt_` plus 256 random bits. Only the SHA-256 is stored.
+- **Concurrent refreshes:** the refresh lookup locks the token row (`SELECT ... FOR UPDATE`), so two simultaneous refreshes with the same token cannot both succeed; the second is treated as reuse.
+- **Session lifetime:** each refresh extends the session by up to 30 days, capped at 90 days from the first login of the session.
+- **Login:** unknown email, wrong password, disabled account and account pending deletion all return the same `401 invalid_credentials`. Unknown emails run a dummy Argon2 verification so they take the same time.
+- **Not yet implemented:** JWT key rotation (`kid`), and rate limiting (T-105). Until T-105 lands, the API must not be exposed outside development.
+
 ### 3.4 Email verification and password reset (release gate)
 
 Both are built in Phase 2 together with the email integration, but **both are required before any public release** (D-21). Until they ship, SpendScope runs only as a private or closed beta with known testers.
@@ -89,7 +99,7 @@ Both are built in Phase 2 together with the email integration, but **both are re
 ### 3.5 Authorisation
 
 - Single role (end user) in MVP. An `is_admin` flag or admin tool is out of scope; any future admin access is separate, audited, and never exposes raw financial data by default.
-- `get_current_user` dependency is applied at router level so a new endpoint is protected unless explicitly marked public. A test asserts every route except a short allowlist returns 401 without a token.
+- `get_current_user` dependency is applied at router level so a new endpoint is protected unless explicitly marked public. A test asserts every route except a short allowlist returns 401 without a token. Implemented as `get_auth_context` / `CurrentAuth` in `backend/app/api/deps.py`. `tests/test_route_protection.py` lists every route, including those of included routers, and fails if any non-allowlisted route answers without a token.
 
 ## 4. User-level data isolation
 

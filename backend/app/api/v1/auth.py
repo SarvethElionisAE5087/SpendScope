@@ -1,0 +1,78 @@
+"""Authentication endpoints (T-103, docs/API_DOCUMENTATION.md §3.1 to §3.3)."""
+
+from fastapi import APIRouter, Depends, Response, status
+
+from app.api.deps import CurrentAuth, DbSession, no_store
+from app.core.config import get_settings
+from app.schemas.auth import (
+    AuthResponse,
+    LoginRequest,
+    RefreshRequest,
+    RegisterRequest,
+    TokenPair,
+    UserRead,
+)
+from app.services import auth_service
+from app.services.auth_service import IssuedTokens
+
+router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(no_store)])
+
+
+def _jwt_secret() -> str:
+    return get_settings().jwt_secret.get_secret_value()
+
+
+def _token_pair(tokens: IssuedTokens) -> TokenPair:
+    return TokenPair(
+        access_token=tokens.access_token,
+        expires_in=tokens.access_expires_in,
+        refresh_token=tokens.refresh_token,
+        refresh_expires_in=tokens.refresh_expires_in,
+    )
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+def register(body: RegisterRequest, db: DbSession) -> AuthResponse:
+    """Create an account and sign it in. Asks only for email, password and display name."""
+    user, tokens = auth_service.register(
+        db,
+        email=body.email,
+        password=body.password,
+        display_name=body.display_name,
+        device_name=body.device_name,
+        jwt_secret=_jwt_secret(),
+    )
+    return AuthResponse(user=UserRead.from_user(user), tokens=_token_pair(tokens))
+
+
+@router.post("/login")
+def login(body: LoginRequest, db: DbSession) -> AuthResponse:
+    user, tokens = auth_service.login(
+        db,
+        email=body.email,
+        password=body.password,
+        device_name=body.device_name,
+        jwt_secret=_jwt_secret(),
+    )
+    return AuthResponse(user=UserRead.from_user(user), tokens=_token_pair(tokens))
+
+
+@router.post("/refresh")
+def refresh(body: RefreshRequest, db: DbSession) -> TokenPair:
+    """Exchange a refresh token for a new pair. The old refresh token stops working."""
+    tokens = auth_service.refresh(db, refresh_token=body.refresh_token, jwt_secret=_jwt_secret())
+    return _token_pair(tokens)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(auth: CurrentAuth, db: DbSession) -> Response:
+    """Sign out this session. Its refresh token stops working immediately."""
+    auth_service.logout(db, user_id=auth.user.id, session_id=auth.session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+def logout_all(auth: CurrentAuth, db: DbSession) -> Response:
+    """Sign out every session of this user, on every device."""
+    auth_service.logout_all(db, user_id=auth.user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

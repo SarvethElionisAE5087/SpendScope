@@ -17,12 +17,12 @@
 - Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
-- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`) and T-102 password hashing, including the common-password list, are done.
+- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), and T-103/T-104 authentication endpoints and route protection are done (T-103/T-104 not yet committed).
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
-- Rest of M1: auth endpoints (T-103 – T-105), `/users/me` (T-106), default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
+- Rest of M1: rate limiting (T-105), `/users/me` (T-106), default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
@@ -185,3 +185,24 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Integrity:** `.gitattributes` turns off line-ending conversion for `backend/app/data/*.txt`, and a test checks the file's SHA-256.
 - **Matching:** only entries of 10 or more characters are loaded, because shorter ones already fail the length rule. That leaves 9,084 distinct entries, loaded on first use. Comparison ignores case and Unicode form, so `QWERTYUIOP` and full-width variants are rejected too. Two older tests used repeated-letter passwords, which the list now rejects, and were updated.
 - **Verification:** `pytest` passed (80 tests); ruff and `mypy --strict` are clean.
+
+## 2026-12-02 – T-103 authentication endpoints (and T-104)
+
+- T-102 was completed and committed as `f6b853b`.
+- **Dependency:** `pyjwt` 2.15.1 was added to `requirements.txt` for signed JWT access tokens (decision D-05), because hand-written JWT validation is a common source of security bugs. Its metadata names its long-time maintainer, José Padilla; it has no further dependencies.
+- **Endpoints** (`app/api/v1/auth.py`): `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout` and `/logout-all`, as in API_DOCUMENTATION.md §3.1–3.3a. All auth responses send `Cache-Control: no-store`.
+- **Layers:**
+  - Routes are thin.
+  - `services/auth_service.py` holds the rules and owns commits.
+  - `repositories/user_repository.py` and `refresh_token_repository.py` do the data access.
+  - Tokens are in `core/security.py`.
+  - `api/deps.py` provides `DbSession` and `CurrentAuth`.
+- **Register:** checks the password policy and case-insensitive email uniqueness, then creates the user, empty profile and default notification preferences, and starts a session. A race with the same email returns `409 email_taken` via the unique index.
+- **Login:** gives the same `401 invalid_credentials` for unknown email, wrong password, disabled account and pending deletion, with a dummy hash for unknown emails. Outdated hashes are upgraded. Each login is a new session.
+- **Refresh:** rotation with reuse detection, which revokes the session (`401 token_reused`). The token row is locked so concurrent refreshes cannot both succeed. Sessions extend by up to 30 days per refresh, capped at 90 days from login.
+- **Logout:** revokes the current session; logout-all revokes every session. Both need an access token.
+- **T-104 done along the way:** `get_auth_context` verifies the access token (HS256 only, all claims, issuer, audience, type, 30 s skew) and that the user may still sign in. `tests/test_route_protection.py` lists every route, including those in included routers (via FastAPI's `iter_route_contexts`, since FastAPI 0.165 keeps included routers as `_IncludedRouter` objects), and requires `401` from everything not on the public allowlist.
+- **Bug found by the tests and fixed:** creating a user together with its profile and preferences failed with a foreign-key violation. SQLAlchemy inserted the child rows first because the models have no ORM relationships. `add_with_defaults` now flushes the user row first.
+- **Open question:** the API takes `accepted_terms_version` at registration, but DATABASE.md has no column to record it, so it is validated and not stored. Recording consent (DPDP Act) needs a decision, for example `users.terms_version` and `users.terms_accepted_at`.
+- **Not yet done:** rate limiting (T-105), so the API must not be exposed outside development; JWT key rotation (`kid`).
+- **Verification:** `pytest` passed (136 tests, 56 of them new auth tests, no warnings). `ruff format --check`, `ruff check`, `mypy --strict` (51 files) and `alembic check` are clean.

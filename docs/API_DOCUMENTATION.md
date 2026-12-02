@@ -6,7 +6,7 @@
 | Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
 | Date | 2026-12-02 |
 | Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
-| Implemented today | `GET /health` (outside `/api/v1`) and `GET /api/v1/health/ready`; the error format below and the `X-Request-ID` response header apply to every endpoint |
+| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, and `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout`, `/logout-all`; the error format below and the `X-Request-ID` response header apply to every endpoint |
 
 ## 1. Conventions
 
@@ -48,7 +48,7 @@ Content-Type: application/problem+json
 | Status | `code` examples |
 |---|---|
 | 400 | `bad_request` |
-| 401 | `not_authenticated`, `token_expired`, `invalid_credentials` |
+| 401 | `not_authenticated`, `token_expired`, `token_reused`, `invalid_credentials` (all with `WWW-Authenticate: Bearer`) |
 | 403 | `email_not_verified`, `ai_not_enabled` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (with an `Allow` header) |
@@ -77,11 +77,11 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| POST | `/auth/register` | M | Create account, returns tokens |
-| POST | `/auth/login` | M | Email + password → tokens |
-| POST | `/auth/refresh` | M | Rotate refresh token |
-| POST | `/auth/logout` | M | Revoke current session |
-| POST | `/auth/logout-all` | M | Revoke all sessions |
+| POST | `/auth/register` | done | Create account, returns tokens |
+| POST | `/auth/login` | done | Email + password → tokens |
+| POST | `/auth/refresh` | done | Rotate refresh token |
+| POST | `/auth/logout` | done | Revoke current session (`204`, access token required) |
+| POST | `/auth/logout-all` | done | Revoke all sessions (`204`, access token required) |
 | POST | `/auth/change-password` | M | Requires current password; revokes other sessions |
 | GET | `/auth/sessions` | 2 | List active sessions/devices |
 | DELETE | `/auth/sessions/{family_id}` | 2 | Revoke one device |
@@ -255,6 +255,15 @@ Errors: `409 email_taken`, `422 validation_error` (weak password, invalid email)
 
 Registration collects only email, password and display name; no income or other personal fields (D-20). The new profile is created with the India defaults `INR`, `en-IN`, `Asia/Kolkata` (D-15), or the device locale's values when the app sends them, and the user confirms or changes them in onboarding.
 
+As implemented (T-103):
+
+- The email is trimmed and lower-cased and must look like `name@domain.tld`.
+- `display_name` is 1–100 characters with no control characters; `device_name` is optional (1–100 characters).
+- The password must meet the policy in SECURITY.md §2. Violations return `422 validation_error` with `errors: [{"field": "password", ...}]`; the password is never echoed.
+- Unknown fields return `422`.
+- `accepted_terms_version` is required and validated (1–20 characters) but **not stored yet**, because DATABASE.md has no column for it (open question).
+- Auth responses carry `Cache-Control: no-store`.
+
 ### 3.2 Login
 
 ```http
@@ -262,7 +271,7 @@ POST /api/v1/auth/login
 { "email": "asha@example.com", "password": "example-only-N0t-a-real-password", "device_name": "Windows – Desktop" }
 ```
 
-`200` with the same `tokens` object (and `user`). Wrong email or password both return:
+`200` with the same `tokens` object (and `user`). Every login starts a new session (refresh-token family). Wrong email, wrong password and a disabled account all return the same response, with a `WWW-Authenticate: Bearer` header:
 
 ```json
 { "status": 401, "code": "invalid_credentials", "title": "Invalid email or password" }
@@ -276,6 +285,26 @@ POST /api/v1/auth/refresh
 ```
 
 `200` → new `access_token` and **new** `refresh_token`; the old one is now invalid. Reusing an old refresh token returns `401 token_reused` and revokes that session family.
+
+The response body is the `tokens` object itself, without `user`:
+
+```json
+{ "token_type": "Bearer", "access_token": "eyJ...", "expires_in": 900, "refresh_token": "rt_...", "refresh_expires_in": 2591990 }
+```
+
+Errors:
+
+- Unknown or revoked token (for example after logout): `401 not_authenticated`.
+- Expired token: `401 token_expired`.
+- `refresh_expires_in` is 30 days, but never runs past 90 days from the original login (SECURITY.md §3.1).
+
+### 3.3a Logout
+
+`POST /auth/logout` and `POST /auth/logout-all` require `Authorization: Bearer <access_token>` and return `204 No Content`.
+
+- `logout` revokes the refresh tokens of the session the access token belongs to (`sid` claim); `logout-all` revokes every session of the user.
+- Access tokens already issued stay valid until they expire (at most 15 minutes).
+- Requests without a valid access token get `401 not_authenticated`, or `401 token_expired` when the token has expired.
 
 ### 3.4 Get current user
 

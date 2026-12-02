@@ -22,7 +22,7 @@ SpendScope is a cross-platform personal finance application for Android and Wind
 |---|---|
 | Planning | Product, architecture, database, API, security and backlog documents in `docs/`; decisions recorded in `docs/DECISIONS.md` |
 | Flutter app (M0) | Done: welcome screen, light and dark themes, responsive layout, navigation, login and registration placeholders. Runs on the Android emulator. |
-| Backend | M0 foundations done: settings, PostgreSQL sessions, Alembic, problem+json errors, request IDs and redacted JSON logs, readiness endpoint, tests against a real test database, ruff and mypy. No feature endpoints yet; M1 (accounts) is next. |
+| Backend | M0 foundations done. M1 in progress: users, profiles, notification preferences and refresh tokens tables; Argon2id passwords with a common-password check; register, login, refresh and logout endpoints with JWT access tokens and rotating refresh tokens. |
 | Windows desktop build | Not yet possible: requires Visual Studio with the "Desktop development with C++" workload |
 
 Primary market: India (INR, en-IN, Asia/Kolkata defaults). See `DEVELOPMENT_LOG.md` for the detailed status and history.
@@ -73,7 +73,7 @@ Checks to run before every commit:
 .venv\Scripts\python -m mypy              # strict type checking
 ```
 
-Endpoints today: `GET /health` (liveness) and `GET /api/v1/health/ready` (checks the database). Interactive API docs are at `/docs` outside production.
+Endpoints today: `GET /health` (liveness), `GET /api/v1/health/ready` (checks the database), and the authentication endpoints `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout` and `/logout-all` (see `docs/API_DOCUMENTATION.md`). Rate limiting (T-105) is not implemented yet, so do not expose the API outside development. Interactive API docs are at `/docs` outside production.
 
 ## Documentation
 

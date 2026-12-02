@@ -16,17 +16,41 @@ PROBLEM_TYPE_BASE = "https://spendscope.app/problems/"
 
 
 class AppError(Exception):
-    """An error with a defined HTTP status and stable `code`. Services raise subclasses."""
+    """An error with a defined HTTP status and stable `code`. Services raise subclasses.
+
+    `errors` lists per-field problems (`{"field": ..., "message": ...}`), as for request
+    validation errors. `headers` are added to the response.
+    """
 
     status_code = 400
     code = "bad_request"
     title = "Bad request"
+    headers: dict[str, str] | None = None
 
-    def __init__(self, detail: str | None = None, *, code: str | None = None) -> None:
-        self.detail = detail or self.title
+    def __init__(
+        self,
+        detail: str | None = None,
+        *,
+        code: str | None = None,
+        title: str | None = None,
+        errors: list[dict[str, str]] | None = None,
+    ) -> None:
         if code is not None:
             self.code = code
+        if title is not None:
+            self.title = title
+        self.detail = detail or self.title
+        self.errors = errors
         super().__init__(self.detail)
+
+
+class AuthenticationError(AppError):
+    """401: missing, invalid or expired credentials. Tells clients to send a Bearer token."""
+
+    status_code = 401
+    code = "not_authenticated"
+    title = "Not authenticated"
+    headers = {"WWW-Authenticate": "Bearer"}  # noqa: RUF012  (read-only class constant)
 
 
 class NotFoundError(AppError):
@@ -101,7 +125,13 @@ async def _handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, AppError):  # pragma: no cover - registered for AppError only
         raise exc
     return problem_response(
-        request, status=exc.status_code, code=exc.code, title=exc.title, detail=exc.detail
+        request,
+        status=exc.status_code,
+        code=exc.code,
+        title=exc.title,
+        detail=exc.detail,
+        errors=exc.errors,
+        headers=exc.headers,
     )
 
 
