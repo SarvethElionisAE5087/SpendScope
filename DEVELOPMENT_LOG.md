@@ -17,12 +17,15 @@
 - Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
-- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`) and T-107 default categories (migration `0004`, not yet committed) are done.
+- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (not yet committed) are done. M1 is complete.
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
-- Rest of M1: Flutter auth screens and onboarding (T-108, T-109) and change password (T-110).
+- Merge `feature/m1-accounts` into `main`.
+- Run the app on the emulator against the local backend (needs Windows Developer Mode, see Known issues).
+- Write the terms of use and privacy notice. Registration records consent to version `draft-2026-12`, so the documents must exist, and the version must name them, before anyone outside the team signs up (DPDP Act).
+- Onboarding steps for income sources and a first budget, with T-202 and T-301.
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
@@ -32,7 +35,8 @@
 - Memory is tight with 15.7 GB RAM: `android/gradle.properties` allows Gradle up to 8 GB (Flutter template default, unchanged). Running the emulator, Android Studio and Gradle together once exhausted memory. Run builds in the foreground and close Android Studio when not needed. An emulator started from Android Studio shuts down when Android Studio closes; `flutter emulators --launch Medium_Phone_API_37.0` starts it independently.
 - Python runtime dependencies are pinned, but their own dependencies are not locked yet (consider `pip-tools` before deployment).
 - Before any release: replace the default Flutter launcher icon, change the `com.example.spendscope_app` application ID, and update the product name in `windows/runner/Runner.rc`.
-- The light/dark theme choice is not saved between app launches (needs `core/storage`).
+- The light/dark theme choice is not saved between app launches (needs a preferences store).
+- Building the app on Windows needs Developer Mode since the first plugin (`flutter_secure_storage`, T-108): Flutter links plugin code with symbolic links. `flutter analyze` and `flutter test` work without it.
 - Unused copies that can be deleted by the owner: the old Android SDK at `%LOCALAPPDATA%\Android\sdk` (4.3 GB), a second Flutter SDK at `%USERPROFILE%\OneDrive\Documents\flutter`, `C:\flutter_windows_3.50.1-stable.zip`, and `%USERPROFILE%\Downloads\postgresql-18.7-2-windows-x64-binaries.zip` (already extracted).
 
 ## 2026-11-29 – Initial scaffold
@@ -240,3 +244,21 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Seeding** (`app/services/category_service.py`, called from `auth_service.register`): each new account gets its own copy (D-04) of the 18 expense and 7 income categories listed in DATABASE.md, in the same transaction as the account, with `is_default = true` and the documented order. The Material icon names and colours were chosen for this commit (Groceries uses the `shopping_cart` / `#4CAF50` pair from the API examples) and are easy to change.
 - **Tests:** `tests/test_categories.py` (defaults, unique names ignoring case, per kind and per user, a deleted category freeing its name, CHECK constraints, same-owner parent, cascade on user deletion) and `tests/test_default_categories.py` (the code matches the list in DATABASE.md, well-formed icons and colours, registration creates all 25, separate copies per user, no categories from rejected registrations).
 - **Verification:** `pytest` passed (225 tests). `ruff format --check`, `ruff check`, `mypy --strict` (64 files) and `alembic check` are clean.
+
+## 2026-12-02 – T-108 – T-110: Flutter sign-in, onboarding and change password
+
+- T-107 was committed as `4a88c6e`.
+- **New dependency:** `flutter_secure_storage` 11.2.0 (owner-approved), the app's first plugin. `flutter pub add` warned that building with plugins on Windows needs Developer Mode (symbolic links). `flutter analyze` and `flutter test` work without it; building the app does not. Version 11 removed the "encrypted shared preferences" option that SECURITY.md §5 named; its only Android storage, AES-GCM with a Keystore-protected key, meets the same goal, and SECURITY.md was updated.
+- **T-108** (Flutter):
+  - `core/storage/token_store.dart` keeps the refresh token in secure storage. `core/auth/token_manager.dart` keeps the access token in memory and refreshes with one shared request at a time.
+  - `core/network/auth_interceptor.dart` sends the access token and, on a `401`, refreshes once and repeats the request once. `core/network/api_exception.dart` turns problem responses into messages safe to show.
+  - `SessionController` restores the saved session at start-up (Try again or log out when offline) and signs the user out with a notice when the session ends elsewhere. `redirectFor` in `app/router.dart` guards every screen.
+  - Login and registration replace the M0 placeholders: validation before sending, server field errors on the right field, rate-limit waits, a show/hide password button, autofill hints, and consent to the terms (version `draft-2026-12`).
+- **Android:** `INTERNET` permission for release builds; `allowBackup="false"` plus data-extraction rules so tokens never leave the device; a debug-only network security config allowing plain HTTP to `10.0.2.2`, `localhost` and `127.0.0.1`.
+- **T-109:** onboarding in two steps. (1) Currency, number format and time zone, pre-filled from the profile (INR, India, Asia/Kolkata). (2) Optional occupation, employment type, household size and goals, with Skip; only filled-in fields are sent. Finishing calls `/users/me/onboarding/complete` and opens the dashboard, which is a placeholder until M2. The PRD's income-source and first-budget steps wait for T-202 and T-301.
+- **T-110:** `POST /api/v1/auth/change-password` checks the current password, applies the password policy, rejects the current password as the new one, revokes every other session and keeps this one. Wrong current passwords count towards a per-account lockout (5 per minute, then 60 s doubling to 60 min), so a stolen access token cannot be used to guess the password. A wrong current password returns `422 wrong_password`, not `401`, so the app does not treat it as an expired session. The change is logged with the user ID only. The Flutter screen is under the dashboard's account menu.
+- **Fixes found by tests:**
+  - **Lost cache header:** the `204` auth routes returned their own `Response` object, which dropped the `Cache-Control: no-store` header set by a dependency. They now return `None`; a regression test covers logout and logout-all.
+  - **Onboarding screen:** two Flutter crashes in the new code. The progress bar was given a text accessibility value where a number is required, and the profile retry button called `setState` with a closure returning a Future.
+- **Tests:** Flutter 80 (unit tests for errors, token refresh and the interceptor; router guard; widget tests for login, registration, session restore and logout, onboarding and change password; accessibility checks in both themes). Backend 241 (`tests/test_auth_change_password.py` and the logout cache test).
+- **Verification:** `flutter analyze` no issues; `dart format` clean; `flutter test` 80 passed. Backend: `pytest` 241 passed; `ruff format --check`, `ruff check`, `mypy --strict` (65 files) and `alembic check` clean. Not yet run on the emulator: building needs Developer Mode.

@@ -1,6 +1,6 @@
 # SpendScope
 
-SpendScope is a cross-platform personal finance application for Android and Windows. This repository contains the Flutter app's foundation (welcome screen, theming and navigation) and a minimal FastAPI backend. It does not yet implement finance features or authentication.
+SpendScope is a cross-platform personal finance application for Android and Windows. Accounts work end to end: registration, login, onboarding and password changes, with a FastAPI backend and PostgreSQL. Finance features (expenses, budgets, goals) start in milestone M2.
 
 ## Objectives
 
@@ -21,8 +21,8 @@ SpendScope is a cross-platform personal finance application for Android and Wind
 | Area | Status |
 |---|---|
 | Planning | Product, architecture, database, API, security and backlog documents in `docs/`; decisions recorded in `docs/DECISIONS.md` |
-| Flutter app (M0) | Done: welcome screen, light and dark themes, responsive layout, navigation, login and registration placeholders. Runs on the Android emulator. |
-| Backend | M0 foundations done. M1 in progress: users, profiles, notification preferences and refresh tokens tables; Argon2id passwords with a common-password check; register, login, refresh and logout endpoints with JWT access tokens and rotating refresh tokens. |
+| Flutter app | M0 and M1 done: welcome screen, light and dark themes, responsive layout; registration, login, onboarding and change password against the backend, with the sign-in token in secure storage. The dashboard is a placeholder until M2. |
+| Backend | M0 and M1 done: accounts, profiles, notification preferences, refresh tokens and categories tables; Argon2id passwords with a common-password check; register, login, refresh, logout and change-password endpoints with JWT access tokens and rotating refresh tokens; rate limits; `/users/me` and profile endpoints; default categories at registration. |
 | Windows desktop build | Not yet possible: requires Visual Studio with the "Desktop development with C++" workload |
 
 Primary market: India (INR, en-IN, Asia/Kolkata defaults). See `DEVELOPMENT_LOG.md` for the detailed status and history.
@@ -46,8 +46,10 @@ Requirements: Flutter 3.50.1 (Dart 3.14.0) and the Android SDK; for Windows buil
 flutter pub get
 flutter analyze
 flutter test
-flutter run -d emulator-5554   # use the device ID shown by `flutter devices`
+flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
+
+Use the device ID shown by `flutter devices`. `10.0.2.2` is this computer as seen from the Android emulator, so start the backend first. Building the app needs Windows Developer Mode (Settings → System → For developers), because Flutter links plugin code with symbolic links; `flutter analyze` and `flutter test` work without it.
 
 See `frontend/spendscope_app/README.md` for details.
 

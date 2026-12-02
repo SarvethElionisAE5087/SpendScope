@@ -62,3 +62,16 @@ def test_logout_requires_an_access_token(client: TestClient, url: str) -> None:
     assert response.status_code == 401
     assert response.json()["code"] == "not_authenticated"
     assert response.headers["www-authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("url", [LOGOUT_URL, LOGOUT_ALL_URL])
+def test_logout_responses_are_not_cached(
+    client: TestClient, user_factory: Callable[..., User], url: str
+) -> None:
+    tokens = sign_in(client, user_factory())
+
+    response = client.post(url, headers=bearer(tokens["access_token"]))
+
+    assert response.status_code == 204
+    assert response.headers["cache-control"] == "no-store"
+    assert response.content == b""

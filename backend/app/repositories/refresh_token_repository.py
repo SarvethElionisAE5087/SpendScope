@@ -50,6 +50,21 @@ def revoke_session(db: Session, user_id: uuid.UUID, family_id: uuid.UUID, now: d
     )
 
 
+def revoke_other_sessions(
+    db: Session, user_id: uuid.UUID, keep_family_id: uuid.UUID, now: datetime
+) -> None:
+    """Revoke every session of the user except one (after a password change)."""
+    db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.user_id == user_id,
+            RefreshToken.family_id != keep_family_id,
+            RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+
+
 def revoke_all_sessions(db: Session, user_id: uuid.UUID, now: datetime) -> None:
     """Revoke every token of every session of the user (logout everywhere)."""
     db.execute(

@@ -9,12 +9,15 @@ const String apiBaseUrl = String.fromEnvironment(
   defaultValue: 'http://127.0.0.1:8000',
 );
 
-/// HTTP client for the SpendScope backend's `/api/v1` endpoints.
+/// Replaces the network layer in tests with a fake backend. Null in the app,
+/// which then uses Dio's normal HTTP client.
+final apiHttpAdapterProvider = Provider<HttpClientAdapter?>((ref) => null);
+
+/// A Dio client for the backend's `/api/v1` endpoints.
 ///
-/// This is only a foundation: the app makes no requests yet. The auth
-/// interceptor and error mapping arrive with login (T-108). Do not add a
-/// logging interceptor that prints bodies; they will contain financial data.
-final dioProvider = Provider<Dio>((ref) {
+/// Do not add a logging interceptor that prints headers or bodies: they
+/// contain tokens, passwords and financial data.
+Dio createApiDio({HttpClientAdapter? adapter}) {
   final dio = Dio(
     BaseOptions(
       baseUrl: '$apiBaseUrl/api/v1/',
@@ -23,6 +26,18 @@ final dioProvider = Provider<Dio>((ref) {
       headers: {Headers.acceptHeader: Headers.jsonContentType},
     ),
   );
+  if (adapter != null) {
+    dio.httpClientAdapter = adapter;
+  }
+  return dio;
+}
+
+/// Client for endpoints that need no sign-in: register, login and refresh.
+///
+/// Signed-in requests use `authorizedDioProvider`
+/// (core/network/auth_interceptor.dart).
+final dioProvider = Provider<Dio>((ref) {
+  final dio = createApiDio(adapter: ref.watch(apiHttpAdapterProvider));
   ref.onDispose(dio.close);
   return dio;
 });

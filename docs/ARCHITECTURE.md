@@ -103,14 +103,15 @@ lib/
 │   ├── constants/     # Brand name and tagline                                         [M0]
 │   ├── layout/        # Breakpoints and maximum content widths                         [M0]
 │   ├── theme/         # Brand colour palette                                           [M0]
-│   ├── network/       # Dio client [M0]; auth interceptor (attach token, refresh on 401), error mapping [M1]
-│   ├── storage/       # SecureTokenStore (flutter_secure_storage), preferences         [M1]
+│   ├── auth/          # TokenManager: access token in memory, refresh token stored     [M1]
+│   ├── network/       # Dio clients, auth interceptor (token, refresh on 401), errors  [M1]
+│   ├── storage/       # TokenStore over flutter_secure_storage [M1]; preferences later
 │   ├── money/         # Money type wrapping Decimal + currency, formatting             [T-012]
 │   └── widgets/       # Shared widgets (SpendScope logo)                               [M0]
 └── features/
-    ├── welcome/        [M0]   ├── auth/ [M0 placeholders]   ├── onboarding/
-    ├── profile/               ├── transactions/             ├── categories/
-    ├── budgets/               ├── goals/                    ├── dashboard/
+    ├── welcome/   [M0]        ├── auth/        [M1]         ├── onboarding/ [M1]
+    ├── profile/   [M1, data]  ├── transactions/             ├── categories/
+    ├── budgets/               ├── goals/                    ├── dashboard/  [M1 placeholder]
     ├── reports/               ├── receipts/                 ├── assistant/
     └── settings/
         each with:
@@ -119,14 +120,22 @@ lib/
         └── presentation/  # screens, widgets, Riverpod providers/controllers
 ```
 
-`[M0]` marks what exists today; everything else is planned. A feature gets `data/` and `domain/` folders only when it first needs them; `welcome/` and `auth/` currently have only `presentation/`.
+`[M0]` and `[M1]` mark what exists today; everything else is planned. A feature gets `data/` and `domain/` folders only when it first needs them.
 
 Implementation notes from M0:
 
 - **Dependency direction:** `app/` and `features/` may import `core/`; `core/` never imports `app/` or `features/`. The colour palette therefore lives in `core/theme/` (shared widgets use it), while `app/theme/` builds the Material `ThemeData` from it.
 - **Routing:** route paths are constants in `app/routes.dart`, so screens can navigate without importing the router. Login and registration are nested under the welcome route, so Back always returns to Welcome.
 - **App state:** `themeModeProvider` (Riverpod `Notifier`) holds the light/dark choice for the session. It starts from the system setting and is not persisted until `core/storage` exists.
-- **Auth placeholders:** the login and registration screens deliberately have no input fields, so they cannot be mistaken for a working sign-in. Real forms arrive with M1 (T-108).
+
+Implementation notes from M1 (T-108 – T-110):
+
+- **Session:** `SessionController` (`features/auth/presentation/`) is `SessionRestoring`, `SessionRestoreFailed`, `SignedOut` or `SignedIn`. At start-up it renews the saved refresh token and loads `/users/me`. Without a connection it keeps the token and shows Try again, with an option to log out on this device.
+- **Screen access:** `redirectFor` in `app/router.dart` is the one place that decides which screens are reachable: the start-up screen while checking; welcome, login and registration when signed out; only onboarding until it is finished; then the home routes.
+- **HTTP clients:** `dioProvider` serves register, login and refresh. `authorizedDioProvider` adds `AuthInterceptor`, which sends the access token and, on a `401`, refreshes once and repeats the request once. If the refresh is rejected, the user is signed out with a notice. Backend problem responses become `ApiException`s with a message safe to show.
+- **Feature dependencies:** `onboarding` uses `auth` (session) and `profile` (API); `profile` uses `auth`'s `AccountUser`. Nothing imports `onboarding` or `dashboard`.
+- **Models:** a few DTOs with hand-written `fromJson` instead of `freezed` and `json_serializable`, to avoid code generation while there are so few. Revisit in M2.
+- **Tests:** `test/helpers/fake_backend.dart` replaces the network below Dio, so widget tests run the real clients, interceptor and error mapping. Secure storage is replaced by an in-memory store.
 
 ### 3.2 Choices
 
@@ -142,7 +151,7 @@ Implementation notes from M0:
 | Charts | `fl_chart` | Pure Dart, both platforms. |
 | Local DB (future) | `drift` over SQLite | Typed queries and migrations; supports Windows and Android. |
 
-Installed in M0 and locked in `pubspec.lock` (Flutter 3.50.1, Dart 3.14.0): `flutter_riverpod` 3.5.0, `go_router` 18.1.4, `dio` 5.11.1, `material_ui` 1.11.1. The other packages in the table are added when the feature that needs them is built.
+Installed in M0 and locked in `pubspec.lock` (Flutter 3.50.1, Dart 3.14.0): `flutter_riverpod` 3.5.0, `go_router` 18.1.4, `dio` 5.11.1, `material_ui` 1.11.1. The other packages in the table are added when the feature that needs them is built. `flutter_secure_storage` 11.2.0 was added in M1 (T-108). It is the app's first plugin with native code, and on Windows Flutter needs Developer Mode (for symbolic links) to build an app with plugins; `flutter analyze` and `flutter test` work without it. Its Windows part also needs the C++ ATL libraries with Visual Studio.
 
 **Material library:** Flutter 3.47 and later deprecate `package:flutter/material.dart`; the app imports `package:material_ui/material_ui.dart`. Before adding a package that uses Material widgets, check that it also imports `material_ui`. Otherwise its `MaterialApp` and `Theme` are different classes from the app's, and it silently ignores the SpendScope theme.
 
@@ -157,7 +166,7 @@ Installed in M0 and locked in `pubspec.lock` (Flutter 3.50.1, Dart 3.14.0): `flu
 
 The API base URL is passed at build time with `--dart-define=API_BASE_URL=...` (for example `http://10.0.2.2:8000` for the Android emulator, `http://127.0.0.1:8000` for Windows). No secrets are ever passed this way.
 
-It is read in `core/network/api_client.dart`, next to the Dio client, rather than in `app/`, to keep `core/` independent of `app/`. The default is `http://127.0.0.1:8000`, and the client appends `/api/v1/`. When the app starts calling the backend from Android, a debug-only network security config must allow plain HTTP to `10.0.2.2`, because Android blocks cleartext traffic by default ([SECURITY.md §8](SECURITY.md#8-api-security)).
+It is read in `core/network/api_client.dart`, next to the Dio client, rather than in `app/`, to keep `core/` independent of `app/`. The default is `http://127.0.0.1:8000`, and the client appends `/api/v1/`. Android blocks plain HTTP by default, so a debug-only network security config allows it to `10.0.2.2`, `localhost` and `127.0.0.1` ([SECURITY.md §8](SECURITY.md#8-api-security)); release builds allow HTTPS only.
 
 ## 4. FastAPI backend architecture
 

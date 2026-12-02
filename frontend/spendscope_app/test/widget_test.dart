@@ -6,41 +6,50 @@ import 'helpers/pump_app.dart';
 const String welcomeHeading = 'Take control of your money.';
 
 void main() {
-  testWidgets('starts on the welcome screen', (tester) async {
+  testWidgets('starts on the welcome screen without a saved session', (
+    tester,
+  ) async {
     await pumpSpendScopeApp(tester);
 
     expect(find.text(welcomeHeading), findsOneWidget);
   });
 
-  testWidgets(
-    'Get Started opens the registration placeholder and Back returns',
-    (tester) async {
-      await pumpSpendScopeApp(tester);
+  testWidgets('Get Started opens registration and Back returns', (
+    tester,
+  ) async {
+    await pumpSpendScopeApp(tester);
 
-      await tapAndSettle(
-        tester,
-        find.widgetWithText(FilledButton, 'Get Started'),
-      );
-      expect(find.widgetWithText(AppBar, 'Create account'), findsOneWidget);
-      // Placeholder only: no form that could collect credentials.
-      expect(find.byType(TextField), findsNothing);
+    await tapAndSettle(
+      tester,
+      find.widgetWithText(FilledButton, 'Get Started'),
+    );
+    expect(find.widgetWithText(AppBar, 'Create account'), findsOneWidget);
 
-      await tapAndSettle(tester, find.byType(BackButton));
-      expect(find.text(welcomeHeading), findsOneWidget);
-    },
-  );
+    await tapAndSettle(tester, find.byType(BackButton));
+    expect(find.text(welcomeHeading), findsOneWidget);
+  });
 
-  testWidgets(
-    'Log in opens the login placeholder and "Back to welcome" returns',
-    (tester) async {
-      await pumpSpendScopeApp(tester);
+  testWidgets('Log in opens login and Back returns', (tester) async {
+    await pumpSpendScopeApp(tester);
 
-      await tapAndSettle(tester, find.widgetWithText(OutlinedButton, 'Log in'));
-      expect(find.widgetWithText(AppBar, 'Log in'), findsOneWidget);
-      expect(find.byType(TextField), findsNothing);
+    await tapAndSettle(tester, find.widgetWithText(OutlinedButton, 'Log in'));
+    expect(find.widgetWithText(AppBar, 'Log in'), findsOneWidget);
 
-      await tapAndSettle(tester, find.text('Back to welcome'));
-      expect(find.text(welcomeHeading), findsOneWidget);
-    },
-  );
+    await tapAndSettle(tester, find.byType(BackButton));
+    expect(find.text(welcomeHeading), findsOneWidget);
+  });
+
+  testWidgets('login and registration link to each other', (tester) async {
+    await pumpSpendScopeApp(tester);
+    await tapAndSettle(tester, find.widgetWithText(OutlinedButton, 'Log in'));
+
+    await tapAndSettle(
+      tester,
+      find.text('New to SpendScope? Create an account'),
+    );
+    expect(find.widgetWithText(AppBar, 'Create account'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Already have an account? Log in'));
+    expect(find.widgetWithText(AppBar, 'Log in'), findsOneWidget);
+  });
 }

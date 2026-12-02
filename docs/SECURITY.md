@@ -118,12 +118,12 @@ Responses for another user's IDs are `404 Not Found`, identical to non-existent 
 
 ## 5. Secure token storage (Flutter)
 
-- **Refresh token:** `flutter_secure_storage`.
-  - Android: encrypted with a key held in the Android Keystore (use the package's encrypted shared preferences option); disable auto-backup of these files (`android:allowBackup="false"` or backup exclusion rules) so tokens are not copied to cloud backups.
-  - Windows: stored through Windows Credential Manager / DPAPI, protected by the Windows user account. Any process running as the same Windows user could read it, which is a documented limitation of desktop apps.
-- **Access token:** kept in memory only; lost on app restart and re-obtained via refresh.
+- **Refresh token:** `flutter_secure_storage` 11.2.0 (implemented in T-108: `core/storage/token_store.dart`).
+  - Android: encrypted with AES-GCM under a key protected by the Android Keystore. This is the package's only Android storage since version 11, which removed the older "encrypted shared preferences" option. Backups are off: `android:allowBackup="false"`, and `res/xml/data_extraction_rules.xml` excludes app data from cloud backup and device-to-device transfer on Android 12 and later, so tokens are not copied off the device. A token that can no longer be decrypted is deleted, and the user signs in again.
+  - Windows: encrypted with AES-GCM under a key held in Windows Credential Manager, protected by the Windows user account. Any process running as the same Windows user could read it, which is a documented limitation of desktop apps.
+- **Access token:** kept in memory only; lost on app restart and re-obtained via refresh (`core/auth/token_manager.dart`). Simultaneous refreshes share one request, because each refresh token works once and a second use would look like theft and sign the user out.
 - Never store tokens in `SharedPreferences`, plain files, logs, or crash reports.
-- On logout: call `/auth/logout`, then delete stored tokens and clear cached financial data.
+- On logout: call `/auth/logout`, then delete stored tokens and clear cached financial data. Implemented: the stored token is deleted even when the backend cannot be reached. The app caches no financial data yet.
 - Future: optional biometric/Windows Hello unlock before using the refresh token (F-48); optional local SQLite database encrypted (SQLCipher) when offline mode arrives.
 
 ## 6. Secret management
@@ -151,13 +151,14 @@ Responses for another user's IDs are `404 Not Found`, identical to non-existent 
 
 ## 8. API security
 
-- HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2`.
+- HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2` (implemented in `android/app/src/debug/res/xml/network_security_config.xml`, which also allows `localhost` and `127.0.0.1`).
 - **Rate limiting** (in-process limiter backed by PostgreSQL or memory in MVP): login 5/min per IP+email with exponential backoff, register 3/min per IP, password reset 3/hour per email, assistant per-user daily quota, general 120 req/min per user.
   - **Implemented (T-105, `backend/app/core/rate_limit.py`):** the login and registration limits.
   - **Login:** counts *failed* attempts per client IP and email (normalised to lower case). Five within 60 s lock that key for 60 s, and each further lockout doubles (120 s, 240 s …, capped at 60 min). The lock is checked before the password. A successful login clears the count, and a day without failures resets the backoff.
   - **Registration:** counts every well-formed attempt per IP, including ones rejected with 409 or 422; malformed requests do not count.
   - **Responses:** `429 rate_limited` with `Retry-After`. Log entries name the limiter but not the email or IP.
   - **In memory, per process:** with several worker processes each keeps its own counts, and a restart clears them. Move the state to PostgreSQL or a shared store before scaling beyond one process. Tracked keys are capped at 100,000 per limiter to bound memory.
+  - **Password change (T-110):** counts wrong current passwords per account. Five within 60 s pause that account's password changes with the same doubling lockout as login, so a stolen access token cannot be used to guess the password.
   - **Client IP:** taken from the connection. Behind a reverse proxy, run Uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy address>`; `X-Forwarded-For` is never read directly.
   - **Not yet implemented:** the password reset, assistant and general per-user limits (with their features), and a per-IP cap on failed logins across many emails (credential stuffing).
 - **CORS:** not needed for native apps; keep disabled in production. Enable only for `localhost` during development if a web tool needs it.
@@ -167,7 +168,7 @@ Responses for another user's IDs are `404 Not Found`, identical to non-existent 
 - **OpenAPI docs** (`/docs`, `/redoc`) disabled or protected in production.
 - **Dependencies:** versions are pinned in `requirements.txt` (runtime, since T-001), `requirements-dev.txt` (tools) and `pubspec.lock`. Run `pip-audit` and Dependabot once a remote exists. Transitive Python dependencies are not yet locked; consider a lock file (for example `pip-tools`) before deployment.
 - **Idempotency keys** prevent duplicate financial records on retries.
-- **Audit logging** of security events (login success/failure, refresh reuse, password change, account deletion, data export) without sensitive payloads.
+- **Audit logging** of security events (login success/failure, refresh reuse, password change, account deletion, data export) without sensitive payloads. Password changes are logged since T-110, with the user ID only.
 
 ## 9. Financial information privacy
 

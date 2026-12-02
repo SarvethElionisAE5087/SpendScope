@@ -82,7 +82,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | POST | `/auth/refresh` | done | Rotate refresh token |
 | POST | `/auth/logout` | done | Revoke current session (`204`, access token required) |
 | POST | `/auth/logout-all` | done | Revoke all sessions (`204`, access token required) |
-| POST | `/auth/change-password` | M | Requires current password; revokes other sessions |
+| POST | `/auth/change-password` | done | Requires current password; revokes other sessions (`204`) |
 | GET | `/auth/sessions` | 2 | List active sessions/devices |
 | DELETE | `/auth/sessions/{family_id}` | 2 | Revoke one device |
 | POST | `/auth/verify-email/request` | 2 | Send verification email. **Required before public release** (D-21) |
@@ -306,6 +306,21 @@ Errors:
 - `logout` revokes the refresh tokens of the session the access token belongs to (`sid` claim); `logout-all` revokes every session of the user.
 - Access tokens already issued stay valid until they expire (at most 15 minutes).
 - Requests without a valid access token get `401 not_authenticated`, or `401 token_expired` when the token has expired.
+
+### 3.3b Change password
+
+```http
+POST /api/v1/auth/change-password
+Authorization: Bearer eyJ...
+{ "current_password": "example-only-old", "new_password": "example-only-N3w-passphrase" }
+```
+
+`204 No Content`. Implemented (T-110):
+
+- The new password must meet the password policy (SECURITY.md §2) and differ from the current one. Otherwise: `422 validation_error` with an error on `new_password`.
+- A wrong current password returns `422 wrong_password` with an error on `current_password`. It is deliberately not a `401`, which the app would treat as an expired session.
+- After 5 wrong current passwords within a minute, password changes for that account return `429 rate_limited` for 60 s, doubling with each further lockout up to 60 minutes (SECURITY.md §8). This stops a stolen access token being used to guess the password.
+- Every other session is revoked; the session that made the change stays signed in. Access tokens already issued to other devices stay valid until they expire (at most 15 minutes).
 
 ### 3.4 Get current user
 

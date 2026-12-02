@@ -1,9 +1,10 @@
-"""Registration, login, token refresh and logout (T-103, docs/SECURITY.md §2 and §3).
+"""Registration, login, token refresh, logout and password change (docs/SECURITY.md §2, §3).
 
 The service owns its transactions: each public function commits on success. Errors are
 AppError subclasses, which the API turns into problem+json responses.
 """
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -31,7 +32,12 @@ from app.repositories import refresh_token_repository, user_repository
 from app.services import category_service
 from app.utils.ids import new_id
 
+logger = logging.getLogger(__name__)
+
 _EMAIL_UNIQUE_INDEX = "users_email_lower_uq"
+
+# Error code for a wrong current password, so the API can count it towards the lockout.
+WRONG_PASSWORD_CODE = "wrong_password"  # noqa: S105  (an error code, not a password)
 
 
 @dataclass(frozen=True)
@@ -223,3 +229,42 @@ def logout_all(db: Session, *, user_id: uuid.UUID) -> None:
     """Revoke every session of the user, on every device."""
     refresh_token_repository.revoke_all_sessions(db, user_id, datetime.now(UTC))
     db.commit()
+
+
+def change_password(
+    db: Session,
+    *,
+    user: User,
+    session_id: uuid.UUID,
+    current_password: str,
+    new_password: str,
+) -> None:
+    """Replace the password after checking the current one (T-110).
+
+    Every other session is revoked, so a device that knew the old password is signed out
+    when its access token expires (at most 15 minutes). The session that made the change
+    stays signed in.
+    """
+    if not verify_password(user.password_hash, current_password):
+        message = "The current password is incorrect."
+        raise ValidationFailedError(
+            message,
+            code=WRONG_PASSWORD_CODE,
+            errors=[{"field": "current_password", "message": message}],
+        )
+    try:
+        check_password_policy(new_password)
+    except PasswordPolicyError as exc:
+        raise ValidationFailedError(
+            "The new password does not meet the password rules.",
+            errors=[{"field": "new_password", "message": str(exc)}],
+        ) from exc
+    if verify_password(user.password_hash, new_password):
+        message = "Choose a password different from your current one."
+        raise ValidationFailedError(message, errors=[{"field": "new_password", "message": message}])
+
+    user.password_hash = hash_password(new_password)
+    refresh_token_repository.revoke_other_sessions(db, user.id, session_id, datetime.now(UTC))
+    db.commit()
+    # Security event (docs/SECURITY.md §8): the account, never the passwords.
+    logger.info("Password changed; other sessions revoked", extra={"user_id": str(user.id)})

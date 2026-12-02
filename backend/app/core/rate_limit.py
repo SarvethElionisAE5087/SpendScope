@@ -199,10 +199,22 @@ class AuthRateLimits:
             max_lockout_seconds=60 * 60,
         )
     )
+    # Wrong current passwords per account (T-110). Stops someone holding a stolen access
+    # token from guessing the password and taking the account over for good.
+    change_password_failures: FailureLockout = field(
+        default_factory=lambda: FailureLockout(
+            "change_password",
+            limit=5,
+            window_seconds=60,
+            base_lockout_seconds=60,
+            max_lockout_seconds=60 * 60,
+        )
+    )
 
     def reset(self) -> None:
         self.registration.reset()
         self.login_failures.reset()
+        self.change_password_failures.reset()
 
 
 auth_rate_limits = AuthRateLimits()

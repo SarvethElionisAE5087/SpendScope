@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is in progress on `feature/m1-accounts`: T-101 – T-107 done, plus the consent record (migration 0003); the M1 backend is complete except change password (T-110), and the Flutter auth screens (T-108) are next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete on `feature/m1-accounts` (T-101 – T-110, plus the consent record, migration 0003) and ready to merge into `main`. M2 (core tracking) is next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -76,9 +76,9 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-105 | Rate limiting on auth endpoints (**done** 2026-12-02: login and register, in memory per process; see SECURITY.md §8) | P0 | S |
 | T-106 | `/users/me`, profile GET/PATCH, onboarding complete (**done** 2026-12-02; see API_DOCUMENTATION.md §3.4–3.5) | P0 | S |
 | T-107 | Default categories created at registration (**done** 2026-12-02: migration `0004_categories`, 18 expense and 7 income categories; see DATABASE.md §4.6) | P0 | S |
-| T-108 | Flutter: secure token store, auth interceptor with refresh, login/register screens | P0 | M |
-| T-109 | Flutter: onboarding flow (currency, locale, time zone pre-filled INR / en-IN / Asia/Kolkata; optional profile; optional income sources; optional first budget) | P0 | M |
-| T-110 | Change password | P1 | S |
+| T-108 | Flutter: secure token store, auth interceptor with refresh, login/register screens (**done** 2026-12-02: `flutter_secure_storage`, single-flight refresh, start-up session restore, router guard) | P0 | M |
+| T-109 | Flutter: onboarding flow (currency, locale, time zone pre-filled INR / en-IN / Asia/Kolkata; optional profile; optional income sources; optional first budget) (**done** 2026-12-02 for currency, region and the optional profile; the income-source and first-budget steps are added with T-202 and T-301) | P0 | M |
+| T-110 | Change password (**done** 2026-12-02: `POST /auth/change-password`, other sessions revoked, per-account lockout, Flutter screen) | P1 | S |
 
 ### M2 – Core tracking (F-04 – F-07)
 

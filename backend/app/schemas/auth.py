@@ -51,6 +51,11 @@ class RefreshRequest(_Request):
     refresh_token: Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
+class ChangePasswordRequest(_Request):
+    current_password: Password
+    new_password: Password
+
+
 class UserRead(BaseModel):
     """The signed-in user. Never includes the password hash."""
 

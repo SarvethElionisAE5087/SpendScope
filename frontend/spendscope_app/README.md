@@ -2,13 +2,14 @@
 
 The SpendScope client for Android and Windows, built from one Flutter codebase.
 
-**Current scope (M0):** welcome screen, light and dark themes, responsive layout, navigation, and login and registration **placeholders**. There is no authentication, backend communication or financial data yet. The placeholders deliberately have no input fields.
+**Current scope (M0 and M1):** welcome screen, light and dark themes, responsive layout; registration, login, a two-step onboarding and change password, all against the backend. The refresh token is kept in secure storage and the access token in memory only. After onboarding the app shows a placeholder dashboard; financial features start in M2.
 
 ## Requirements
 
 - Flutter 3.50.1 (stable) with Dart 3.14.0
 - Android: Android SDK with NDK 28.2.13676358 and an emulator or device
-- Windows: Visual Studio with the "Desktop development with C++" workload
+- Windows: Visual Studio with the "Desktop development with C++" workload (and its C++ ATL libraries, for `flutter_secure_storage`)
+- Building on Windows (for Android or Windows): Developer Mode on (Settings → System → For developers). Flutter links plugin code with symbolic links, which Windows allows only in Developer Mode. `flutter analyze` and `flutter test` work without it.
 
 Run `flutter doctor -v` to check your setup.
 
@@ -36,7 +37,7 @@ The backend URL is set at build time. Only non-secret values may be passed this 
 flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
-The default is `http://127.0.0.1:8000`, and the client adds `/api/v1/`. The Android emulator reaches the host computer at `10.0.2.2`. The app does not call the backend yet.
+The default is `http://127.0.0.1:8000`, and the client adds `/api/v1/`. The Android emulator reaches the host computer at `10.0.2.2`; debug builds allow plain HTTP to that address only (and `localhost`), release builds HTTPS only.
 
 ## Project structure
 
@@ -45,11 +46,16 @@ lib/
 ├── main.dart              starts the app inside a Riverpod ProviderScope
 ├── app/                   app widget, routes (go_router), light/dark themes, theme-mode state
 ├── core/                  shared code: brand constants, layout breakpoints, colour palette,
-│                          HTTP client (Dio), shared widgets
+│                          HTTP clients and auth interceptor (Dio), token manager, secure
+│                          token store, shared form widgets
 └── features/
     ├── welcome/           welcome screen and its illustration
-    └── auth/              login and registration placeholders
-test/                      mirrors lib/; helpers/ has a shared app-pumping helper
+    ├── auth/              session state, login, registration, change password, start-up
+    ├── profile/           profile API (used by onboarding)
+    ├── onboarding/        two-step set-up after registration
+    └── dashboard/         placeholder home screen with the account menu
+test/                      mirrors lib/; helpers/ has the app-pumping helper, a fake backend
+                           and response fixtures
 ```
 
 `core/` never imports `app/` or `features/`. See `docs/ARCHITECTURE.md` §3 in the repository root for the full planned structure.
@@ -60,4 +66,5 @@ test/                      mirrors lib/; helpers/ has a shared app-pumping helpe
 - **Responsive layout:** choose layouts by available width (`core/layout/app_layout.dart`), not by platform. Compact is below 600 px and expanded from 840 px, and content is centred with a maximum width on large windows.
 - **Colours:** use `Theme.of(context).colorScheme` in screens. Use the brand palette (`core/theme/app_colors.dart`) directly only for artwork that looks the same in both themes.
 - **Money:** never use `double` for amounts. A `Money` type over `Decimal` is planned (backlog T-012).
-- **Tests:** add or update widget tests for every screen change. `test/helpers/pump_app.dart` starts the full app at a chosen window size, text scale and system theme.
+- **Tests:** add or update widget tests for every screen change. `test/helpers/pump_app.dart` starts the full app at a chosen window size, text scale and system theme, with a `FakeBackend` instead of the network and an in-memory token store instead of secure storage.
+- **Tokens and secrets:** never log tokens, passwords or response bodies, and never store tokens anywhere but `TokenStore`.
