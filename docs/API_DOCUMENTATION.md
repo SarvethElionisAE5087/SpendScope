@@ -23,7 +23,7 @@
 | Delete | `DELETE` returns `204`. Financial records are soft-deleted. |
 | Idempotency | `Idempotency-Key: <uuid>` header accepted on `POST /transactions`, `POST /receipts`, `POST /goals/{id}/contributions`. Same key + same body returns the original response. |
 | Versioning | Breaking changes go to `/api/v2`; additive fields are not breaking. |
-| Rate limits | `429` with `Retry-After`. Stricter on auth and assistant endpoints. |
+| Rate limits | `429` with `Retry-After` (seconds). Stricter on auth and assistant endpoints. Implemented: login (5 failed attempts per minute per IP and email, then a lockout that doubles each time, up to 60 min) and register (3 attempts per minute per IP); see SECURITY.md §8. |
 | Isolation | Any ID belonging to another user returns `404`. `user_id` is never accepted in a request body or query. |
 
 ### Error format (RFC 9457)

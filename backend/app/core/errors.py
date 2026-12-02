@@ -44,6 +44,19 @@ class AppError(Exception):
         super().__init__(self.detail)
 
 
+class RateLimitedError(AppError):
+    """429: too many attempts. `Retry-After` says how many seconds to wait."""
+
+    status_code = 429
+    code = "rate_limited"
+    title = "Too many requests"
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__(f"Too many attempts. Try again in {retry_after_seconds} seconds.")
+        self.retry_after_seconds = retry_after_seconds
+        self.headers = {"Retry-After": str(retry_after_seconds)}
+
+
 class AuthenticationError(AppError):
     """401: missing, invalid or expired credentials. Tells clients to send a Bearer token."""
 

@@ -17,12 +17,12 @@
 - Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
-- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), and T-103/T-104 authentication endpoints and route protection are done (T-103/T-104 not yet committed).
+- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`) and T-105 rate limiting are done (the last two not yet committed).
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
-- Rest of M1: rate limiting (T-105), `/users/me` (T-106), default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
+- Rest of M1: `/users/me` (T-106), default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
@@ -206,3 +206,19 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Open question:** the API takes `accepted_terms_version` at registration, but DATABASE.md has no column to record it, so it is validated and not stored. Recording consent (DPDP Act) needs a decision, for example `users.terms_version` and `users.terms_accepted_at`.
 - **Not yet done:** rate limiting (T-105), so the API must not be exposed outside development; JWT key rotation (`kid`).
 - **Verification:** `pytest` passed (136 tests, 56 of them new auth tests, no warnings). `ruff format --check`, `ruff check`, `mypy --strict` (51 files) and `alembic check` are clean.
+
+## 2026-12-02 – Consent record (migration 0003) and T-105 rate limiting
+
+- T-103/T-104 were committed as `edfbfa2`.
+- **Consent record (owner decision, DPDP Act):**
+  - `users.terms_version` (varchar(20)) and `users.terms_accepted_at` (timestamptz), both NOT NULL, were added in migration `0003_users_terms_consent`. DATABASE.md §4.1 was updated.
+  - Registration stores the accepted version with the server's time of acceptance.
+  - The migration deliberately has no default or backfill, so it fails on a database with users lacking consent instead of inventing it. A test proves this: downgrade to 0002, insert a user, upgrade fails, roll back. Both databases had no users, and 0003 was applied to the development database.
+- **T-105** (`app/core/rate_limit.py`, used in `app/api/v1/auth.py`):
+  - **Login:** five failed attempts per minute per IP and email, then a lockout that doubles each time (60 s up to 60 min). Checked before the password; a successful login clears the count.
+  - **Registration:** three attempts per minute per IP; rejected attempts count, malformed ones do not.
+  - **Responses:** `429 rate_limited` with `Retry-After`.
+  - **Storage:** in memory per process, as SECURITY.md allows for the MVP. It must move to shared storage before more than one process is run. Keys are capped at 100,000 per limiter, and logs never include the email or IP.
+  - **Client IP:** taken from the connection. For a reverse proxy, Uvicorn's `--proxy-headers` setting is documented; `X-Forwarded-For` is never read directly.
+- **Tests added:** unit tests with a fake clock (windows, doubling lockouts up to the cap, reset on success, forgetting after a day, memory bound) and integration tests through the endpoints (per IP and email, case variants, other IPs unaffected, successes never limited). The limiters are reset before every test.
+- **Verification:** `pytest` passed (162 tests). `ruff format --check`, `ruff check`, `mypy --strict` (54 files) and `alembic check` are clean.

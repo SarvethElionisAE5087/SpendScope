@@ -1,9 +1,14 @@
-"""Authentication endpoints (T-103, docs/API_DOCUMENTATION.md §3.1 to §3.3)."""
+"""Authentication endpoints (T-103, docs/API_DOCUMENTATION.md §3.1 to §3.3a).
 
-from fastapi import APIRouter, Depends, Response, status
+Registration and login are rate limited per client IP (T-105, app/core/rate_limit.py).
+"""
+
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.api.deps import CurrentAuth, DbSession, no_store
 from app.core.config import get_settings
+from app.core.errors import AuthenticationError
+from app.core.rate_limit import auth_rate_limits
 from app.schemas.auth import (
     AuthResponse,
     LoginRequest,
@@ -22,6 +27,16 @@ def _jwt_secret() -> str:
     return get_settings().jwt_secret.get_secret_value()
 
 
+def _client_ip(request: Request) -> str:
+    """The address of the connecting client.
+
+    Behind a reverse proxy, start Uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy
+    address>` so this is the real client rather than the proxy. Never read X-Forwarded-For
+    directly: any client can set it to dodge the limits.
+    """
+    return request.client.host if request.client else "unknown"
+
+
 def _token_pair(tokens: IssuedTokens) -> TokenPair:
     return TokenPair(
         access_token=tokens.access_token,
@@ -32,8 +47,13 @@ def _token_pair(tokens: IssuedTokens) -> TokenPair:
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(body: RegisterRequest, db: DbSession) -> AuthResponse:
-    """Create an account and sign it in. Asks only for email, password and display name."""
+def register(body: RegisterRequest, request: Request, db: DbSession) -> AuthResponse:
+    """Create an account and sign it in. Asks only for email, password and display name.
+
+    At most 3 attempts per minute per client IP, which slows mass sign-ups and probing
+    which emails are registered.
+    """
+    auth_rate_limits.registration.hit(_client_ip(request))
     user, tokens = auth_service.register(
         db,
         email=body.email,
@@ -47,14 +67,26 @@ def register(body: RegisterRequest, db: DbSession) -> AuthResponse:
 
 
 @router.post("/login")
-def login(body: LoginRequest, db: DbSession) -> AuthResponse:
-    user, tokens = auth_service.login(
-        db,
-        email=body.email,
-        password=body.password,
-        device_name=body.device_name,
-        jwt_secret=_jwt_secret(),
-    )
+def login(body: LoginRequest, request: Request, db: DbSession) -> AuthResponse:
+    """Sign in. After 5 failures in a minute from one IP for one email, sign-in is paused.
+
+    The pause is checked before the password, so a locked-out caller cannot keep guessing.
+    """
+    throttle_key = f"{_client_ip(request)}|{body.email}"
+    auth_rate_limits.login_failures.check(throttle_key)
+    try:
+        user, tokens = auth_service.login(
+            db,
+            email=body.email,
+            password=body.password,
+            device_name=body.device_name,
+            jwt_secret=_jwt_secret(),
+        )
+    except AuthenticationError as exc:
+        if exc.code == "invalid_credentials":
+            auth_rate_limits.login_failures.record_failure(throttle_key)
+        raise
+    auth_rate_limits.login_failures.record_success(throttle_key)
     return AuthResponse(user=UserRead.from_user(user), tokens=_token_pair(tokens))
 
 

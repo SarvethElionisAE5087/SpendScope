@@ -85,7 +85,7 @@ No email, name, or financial data in the JWT; it is only base64-encoded, not enc
 - **Concurrent refreshes:** the refresh lookup locks the token row (`SELECT ... FOR UPDATE`), so two simultaneous refreshes with the same token cannot both succeed; the second is treated as reuse.
 - **Session lifetime:** each refresh extends the session by up to 30 days, capped at 90 days from the first login of the session.
 - **Login:** unknown email, wrong password, disabled account and account pending deletion all return the same `401 invalid_credentials`. Unknown emails run a dummy Argon2 verification so they take the same time.
-- **Not yet implemented:** JWT key rotation (`kid`), and rate limiting (T-105). Until T-105 lands, the API must not be exposed outside development.
+- **Not yet implemented:** JWT key rotation (`kid`). Rate limiting on login and registration is in place (T-105, §8).
 
 ### 3.4 Email verification and password reset (release gate)
 
@@ -153,6 +153,13 @@ Responses for another user's IDs are `404 Not Found`, identical to non-existent 
 
 - HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2`.
 - **Rate limiting** (in-process limiter backed by PostgreSQL or memory in MVP): login 5/min per IP+email with exponential backoff, register 3/min per IP, password reset 3/hour per email, assistant per-user daily quota, general 120 req/min per user.
+  - **Implemented (T-105, `backend/app/core/rate_limit.py`):** the login and registration limits.
+  - **Login:** counts *failed* attempts per client IP and email (normalised to lower case). Five within 60 s lock that key for 60 s, and each further lockout doubles (120 s, 240 s …, capped at 60 min). The lock is checked before the password. A successful login clears the count, and a day without failures resets the backoff.
+  - **Registration:** counts every well-formed attempt per IP, including ones rejected with 409 or 422; malformed requests do not count.
+  - **Responses:** `429 rate_limited` with `Retry-After`. Log entries name the limiter but not the email or IP.
+  - **In memory, per process:** with several worker processes each keeps its own counts, and a restart clears them. Move the state to PostgreSQL or a shared store before scaling beyond one process. Tracked keys are capped at 100,000 per limiter to bound memory.
+  - **Client IP:** taken from the connection. Behind a reverse proxy, run Uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy address>`; `X-Forwarded-For` is never read directly.
+  - **Not yet implemented:** the password reset, assistant and general per-user limits (with their features), and a per-IP cap on failed logins across many emails (credential stuffing).
 - **CORS:** not needed for native apps; keep disabled in production. Enable only for `localhost` during development if a web tool needs it.
 - **Body size limits:** 1 MB JSON, 10 MB uploads.
 - **Security headers:** `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on authenticated responses, `Referrer-Policy: no-referrer`.

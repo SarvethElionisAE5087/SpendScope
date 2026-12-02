@@ -15,10 +15,19 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from app.core.database import create_db_engine, get_db
+from app.core.rate_limit import auth_rate_limits
 from app.main import app
 from app.models import User
 from tests.factories import make_user
 from tests.support import alembic_config, resolve_test_database_url, rollback_session
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits() -> Iterator[None]:
+    """Rate-limit counts live in memory; start every test with none."""
+    auth_rate_limits.reset()
+    yield
+    auth_rate_limits.reset()
 
 
 @pytest.fixture(scope="session")
