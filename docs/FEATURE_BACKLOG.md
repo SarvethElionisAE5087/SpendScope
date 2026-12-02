@@ -1,0 +1,179 @@
+# SpendScope Feature Backlog and Roadmap
+
+| | |
+|---|---|
+| Status | Draft for review |
+| Version | 0.3 (review decisions applied 2026-11-30; M0 Flutter status and D-15 approval recorded 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
+| Date | 2026-12-02 |
+| Source | Feature IDs from [PRD.md](PRD.md) |
+
+Priority: **P0** must have for the milestone, **P1** should have, **P2** nice to have.
+Size: **S** ≤ 2 days, **M** 3–5 days, **L** 1–2 weeks (solo developer estimates, including tests).
+
+## 1. Roadmap
+
+Estimates assume one developer part-time to full-time; treat them as ranges, not commitments.
+
+| Milestone | Goal | Contents | Estimate |
+|---|---|---|---|
+| **M0 – Foundations** | Backend skeleton ready for features; Flutter project created once Android Studio is ready | Pinned dependencies, config, DB session, Alembic, error format, logging, test DB, CI; Flutter init with Android + Windows, theme, router, API client | 1–2 weeks |
+| **M1 – Accounts** | Users can register, log in, onboard | F-01, F-02, F-03 | 2 weeks |
+| **M2 – Core tracking** | Daily manual tracking works on both platforms | F-06, F-07, F-04, F-05 | 2–3 weeks |
+| **M3 – Planning and insight** | Budgets, goals, dashboard | F-08, F-09, F-10, F-11 | 2–3 weeks |
+| **M4 – MVP hardening and release** | Usable private/closed beta (public release waits for T-505, see D-21) | F-12, F-14, security checklist, hosting (D-12), Android release build, Windows installer (MSIX) | 2 weeks |
+| **M5 – Phase 2a** | Automation and communication | F-22 recurring, F-25/F-26 email + preferences, F-28 budget alerts, email verification and password reset (**public release gate**) | 3–4 weeks |
+| **M6 – Phase 2b** | Receipts | F-20, F-21 | 3–4 weeks |
+| **M7 – Phase 2c** | Reports | F-23, F-24, F-29 | 2–3 weeks |
+| **M8 – Phase 2d** | AI assistant | F-27 | 3–4 weeks |
+| **Later** | Future enhancements | F-40 – F-56 | — |
+
+MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
+
+**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work (T-001 – T-009, T-012) has not started; it waits on a local PostgreSQL install. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+
+**Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
+
+## 2. What to build first
+
+1. **M0 backend foundations** can start now; it does not need Flutter or Android Studio.
+   1. Pin `requirements.txt` to the versions already installed in `backend/.venv`.
+   2. `core/config.py` (Settings from env), `core/database.py`, Alembic init.
+   3. Error handling (problem+json), request ID and logging middleware.
+   4. Test setup against a PostgreSQL test database (requires PostgreSQL installed locally; installation approved 2026-12-02, not installed yet).
+2. **Auth (M1 backend)**: users, refresh tokens, register/login/refresh/logout, `get_current_user`, two-user isolation test helpers. Everything else depends on this.
+3. **Categories → transactions (M2 backend)**: the core data the rest of the product reads.
+4. **Flutter M0: done.** `frontend/spendscope_app` exists with Android and Windows targets, the app shell (theme, routing, state, API client foundation), the welcome screen and auth placeholders. The real auth screens are built against the M1 backend (T-108). Windows builds still need the Visual Studio C++ workload.
+5. Then budgets, goals and the dashboard.
+
+## 3. Backlog
+
+### M0 – Foundations
+
+| ID | Item | Pri | Size | Notes |
+|---|---|---|---|---|
+| T-001 | Pin backend dependencies | P0 | S | Use installed versions (FastAPI 0.165.0, SQLAlchemy 2.1.9, Pydantic 2.14.4, pydantic-settings 2.16.3, Alembic 1.20.1, psycopg 3.3.9, Uvicorn 0.55.0, pytest 9.2.0, httpx 0.29.0) |
+| T-002 | Settings module with env validation | P0 | S | Reads existing `.env.example` keys |
+| T-003 | Database engine/session + `get_db` | P0 | S | |
+| T-004 | Alembic setup with naming conventions | P0 | S | |
+| T-005 | Problem+json error handlers, request ID middleware, redacting logger | P0 | S | |
+| T-006 | `/api/v1` router + readiness endpoint | P0 | S | keep existing `/health` |
+| T-007 | Test fixtures: test DB, transactional rollback per test, API client, user factory | P0 | M | |
+| T-008 | GitHub Actions CI (lint, type check, tests) | P1 | S | when a remote exists |
+| T-009 | Ruff + mypy configuration | P1 | S | dev dependencies need approval |
+| T-010 | Flutter project init (Android + Windows) | P0 | S | **Done** 2026-11-30. Runs on the Android emulator; Windows build waits for the VS C++ workload |
+| T-011 | Flutter app shell: theme, go_router, Riverpod, Dio client, env config | P0 | M | **Done** 2026-11-30. Light/dark Material 3 themes, routing, Riverpod, Dio base client (no requests yet), `API_BASE_URL` dart-define |
+| T-012 | `Money` type in Dart over `Decimal`, formatting by locale | P0 | S | |
+| T-013 | Welcome screen and login/registration placeholders (no authentication) | P0 | S | **Done** 2026-12-02. Responsive (phone and desktop widths), accessibility checks in widget tests |
+
+### M1 – Accounts (F-01, F-02, F-03)
+
+| ID | Item | Pri | Size |
+|---|---|---|---|
+| T-101 | users, refresh_tokens, profiles, notification_preferences tables | P0 | S |
+| T-102 | Password hashing + policy + common-password list | P0 | S |
+| T-103 | Register / login / refresh / logout / logout-all endpoints | P0 | M |
+| T-104 | `get_current_user`, route protection test (all routes 401 without token) | P0 | S |
+| T-105 | Rate limiting on auth endpoints | P0 | S |
+| T-106 | `/users/me`, profile GET/PATCH, onboarding complete | P0 | S |
+| T-107 | Default categories created at registration | P0 | S |
+| T-108 | Flutter: secure token store, auth interceptor with refresh, login/register screens | P0 | M |
+| T-109 | Flutter: onboarding flow (currency, locale, time zone pre-filled INR / en-IN / Asia/Kolkata; optional profile; optional income sources; optional first budget) | P0 | M |
+| T-110 | Change password | P1 | S |
+
+### M2 – Core tracking (F-04 – F-07)
+
+| ID | Item | Pri | Size |
+|---|---|---|---|
+| T-201 | Categories CRUD with archive rule | P0 | S |
+| T-202 | Income sources CRUD | P0 | S |
+| T-203 | Transactions model, composite FKs, indexes | P0 | S |
+| T-204 | Transactions CRUD, filters, cursor pagination, idempotency key | P0 | M |
+| T-205 | Two-user isolation tests for every endpoint | P0 | S |
+| T-206 | Flutter: transaction list (grouped by day), filters, search | P0 | M |
+| T-207 | Flutter: quick-add form (Android FAB, Windows Ctrl+N), edit, delete with undo | P0 | M |
+| T-208 | Flutter: category and income source management | P1 | S |
+
+### M3 – Planning and insight (F-08 – F-11)
+
+| ID | Item | Pri | Size |
+|---|---|---|---|
+| T-301 | Calendar-month budgets: one row per category per month, partial unique indexes, repeat-monthly carry-forward with `ON CONFLICT DO NOTHING`, computed status, concurrency test for duplicate creation | P0 | M |
+| T-302 | Savings goals + contributions | P0 | M |
+| T-303 | Analytics: dashboard, by category, 6-month trend | P0 | M |
+| T-304 | Monthly summary endpoint | P1 | S |
+| T-305 | Flutter: dashboard with charts (fl_chart) | P0 | M |
+| T-306 | Flutter: budgets and goals screens | P0 | M |
+
+### M4 – MVP hardening and release (F-12 – F-14)
+
+| ID | Item | Pri | Size |
+|---|---|---|---|
+| T-401 | CSV export with formula-injection escaping | P0 | S |
+| T-402 | Full data export and account deletion | P0 | M |
+| T-403 | Security checklist pass (SECURITY.md §11) | P0 | S |
+| T-404 | Hosting setup, HTTPS, managed PostgreSQL, backups | P0 | M |
+| T-405 | Android release config (signing outside repo, no cleartext, backup exclusions) | P0 | S |
+| T-406 | Windows packaging (MSIX) | P1 | S |
+| T-407 | Privacy notice and terms screens | P0 | S |
+| T-408 | Accessibility and responsive layout pass | P1 | S |
+
+### Phase 2
+
+| ID | Feature | Item | Pri | Size |
+|---|---|---|---|---|
+| T-501 | F-22 | recurring_rules table, CRUD, upcoming endpoint | P0 | M |
+| T-502 | F-22 | Job runner process (`python -m app.jobs`) with SKIP LOCKED claiming | P0 | M |
+| T-503 | F-22 | Rule generation incl. month-end clamping and missed-run catch-up | P0 | M |
+| T-504 | F-25 | EmailSender interface, console + SMTP senders, email_outbox, templates | P0 | M |
+| T-505 | F-25 | Email verification and password reset (**required before public release**) | P0 | M |
+| T-506 | F-26 | Notification preferences UI and enforcement, unsubscribe tokens | P0 | S |
+| T-507 | F-28 | Budget threshold alerts (in-app + email) with dedupe | P0 | S |
+| T-508 | F-20 | Receipt upload endpoint, FileStore, image re-encoding/EXIF strip | P0 | M |
+| T-509 | F-21 | OcrProvider interface + chosen provider + parser to Decimal | P0 | L |
+| T-510 | F-20/21 | Flutter: camera capture (Android), file pick/drag-drop (Windows), review screen | P0 | M |
+| T-511 | F-23/24 | PDF monthly report and transaction PDF (ReportLab or fpdf2) | P0 | M |
+| T-512 | F-23 | Monthly report email (opt-in) | P1 | S |
+| T-513 | F-29 | Advanced analytics (year view, merchants, averages) | P1 | M |
+| T-514 | F-27 | LlmClient interface + provider adapter | P0 | M |
+| T-515 | F-27 | Scoped read-only tools + isolation tests (model cannot reach other users) | P0 | M |
+| T-516 | F-27 | Conversations, consent, quotas, retention | P0 | M |
+| T-517 | F-27 | Flutter: chat UI, consent screen | P0 | M |
+| T-518 | F-27 | Prompt-injection and hallucination test set | P1 | S |
+
+### Future enhancements (kept from the product vision)
+
+| ID | Feature | Pri |
+|---|---|---|
+| F-40 | Offline-first with local SQLite (drift) and sync | P1 |
+| F-41 | Multi-currency with exchange rates | P1 |
+| F-42 | Accounts/wallets and transfers | P1 |
+| F-43 | Email receipt / statement import | P2 |
+| F-44 | Bank statement CSV/PDF import with de-duplication | P1 |
+| F-45 | AI auto-categorisation | P1 |
+| F-46 | AI insights and forecasting | P2 |
+| F-47 | AI actions with user confirmation | P2 |
+| F-48 | Biometric app lock / Windows Hello | P1 |
+| F-49 | Two-factor authentication (TOTP) | P1 |
+| F-50 | Shared / household budgets | P2 |
+| F-51 | iOS, macOS, web clients | P2 |
+| F-52 | Push notifications (FCM, Windows toasts) | P2 |
+| F-53 | Debt and loan tracking | P2 |
+| F-54 | Bill splitting | P2 |
+| F-55 | Tags and attachments | P2 |
+| F-56 | Android home-screen widgets | P2 |
+| F-57 | Salary-cycle budgeting (budget month starting on payday) | P2 |
+
+## 4. Blockers and prerequisites
+
+Environment status verified on 2026-12-02. Setup history and machine-specific paths are in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+
+| Item | Blocks | Status |
+|---|---|---|
+| Flutter SDK | T-010 onward | Done: Flutter 3.50.1, Dart 3.14.0, on the user PATH |
+| Android Studio | T-010 onward (Flutter Android) | Done: installed, SDK location set to the migrated SDK |
+| Android SDK, command-line tools, licences, JDK | T-010 onward (Flutter Android) | Done: SDK in a path without spaces, platforms 36 and 37, NDK 28.2.13676358, licences accepted, JDK from Android Studio. Install NDK versions manually; automatic install is broken (ARCHITECTURE §14.11) |
+| Visual Studio with "Desktop development with C++" | Flutter Windows builds | **Not installed** (`flutter doctor`, 2026-12-02); install needs owner approval |
+| PostgreSQL (local) | T-003, T-004, T-007 and all DB work | **Not installed**; installation approved 2026-12-02 |
+| Primary market confirmation (D-15) | Default currency/locale/time zone, default categories, privacy baseline | Done: India approved 2026-12-02 (INR, en-IN, Asia/Kolkata) |
+| Outstanding decisions | Various | See [DECISIONS.md](DECISIONS.md) §3 and §4 |
+| AI, OCR, email and hosting providers | M4 hosting, M5–M8 | Deliberately deferred; provider-independent interfaces kept |

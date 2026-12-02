@@ -1,0 +1,60 @@
+# Environment files and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+secrets/
+credentials/
+key.properties
+**/key.properties
+# Android signing material
+*.jks
+*.keystore
+*.keystore.*
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+ENV/
+# Flutter and Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+# Android/Gradle generated output
+.gradle/
+**/local.properties
+**/GeneratedPluginRegistrant.java
+# Databases and local data
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+# IDE/editor temporary files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+# Logs and temporary files
+*.log
+tmp/
+temp/

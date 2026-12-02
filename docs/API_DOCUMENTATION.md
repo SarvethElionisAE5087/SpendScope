@@ -1,0 +1,556 @@
+# SpendScope REST API Design
+
+| | |
+|---|---|
+| Status | Draft for review (planned, not implemented) |
+| Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
+| Date | 2026-12-02 |
+| Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
+| Implemented today | `GET /health` only (outside `/api/v1`) |
+
+## 1. Conventions
+
+| Topic | Convention |
+|---|---|
+| Format | JSON, UTF-8. `Content-Type: application/json` except uploads (`multipart/form-data`) and exports. |
+| Auth | `Authorization: Bearer <access_token>` on every endpoint except register, login, refresh, password reset, verify email and health. |
+| Money | Decimal **strings**: `"amount": "1250.50"`. Max 2 fractional digits on input in MVP. Never JSON numbers. |
+| Dates | `YYYY-MM-DD` for calendar dates; `YYYY-MM-DDTHH:MM:SSZ` (UTC) for timestamps. Months as `YYYY-MM`. |
+| IDs | UUID strings. |
+| Naming | `snake_case` fields, plural resource nouns, kebab-case multi-word paths. |
+| Pagination | `?limit=50&cursor=<opaque>` → response `{ "items": [...], "next_cursor": "..." \| null }`. Max limit 200. |
+| Partial update | `PATCH` with only the fields to change. |
+| Delete | `DELETE` returns `204`. Financial records are soft-deleted. |
+| Idempotency | `Idempotency-Key: <uuid>` header accepted on `POST /transactions`, `POST /receipts`, `POST /goals/{id}/contributions`. Same key + same body returns the original response. |
+| Versioning | Breaking changes go to `/api/v2`; additive fields are not breaking. |
+| Rate limits | `429` with `Retry-After`. Stricter on auth and assistant endpoints. |
+| Isolation | Any ID belonging to another user returns `404`. `user_id` is never accepted in a request body or query. |
+
+### Error format (RFC 9457)
+
+```json
+HTTP/1.1 422 Unprocessable Content
+Content-Type: application/problem+json
+
+{
+  "type": "https://spendscope.app/problems/validation-error",
+  "title": "Validation failed",
+  "status": 422,
+  "code": "validation_error",
+  "detail": "One or more fields are invalid.",
+  "errors": [
+    { "field": "amount", "message": "Must be greater than 0 with at most 2 decimal places." }
+  ],
+  "request_id": "01JDX7Q4F3T8M2C9N6B5V0ZK1A"
+}
+```
+
+| Status | `code` examples |
+|---|---|
+| 400 | `bad_request` |
+| 401 | `not_authenticated`, `token_expired`, `invalid_credentials` |
+| 403 | `email_not_verified`, `ai_not_enabled` |
+| 404 | `not_found` |
+| 409 | `conflict`, `email_taken`, `duplicate_budget` |
+| 413 | `file_too_large` |
+| 415 | `unsupported_media_type` |
+| 422 | `validation_error` |
+| 429 | `rate_limited`, `ai_quota_exceeded` |
+| 503 | `provider_unavailable` (OCR, LLM, email) |
+
+## 2. Endpoint index
+
+Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
+
+### Health
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/health` | done | Liveness (exists today) |
+| GET | `/api/v1/health/ready` | M | Readiness incl. DB check |
+
+### Authentication
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| POST | `/auth/register` | M | Create account, returns tokens |
+| POST | `/auth/login` | M | Email + password → tokens |
+| POST | `/auth/refresh` | M | Rotate refresh token |
+| POST | `/auth/logout` | M | Revoke current session |
+| POST | `/auth/logout-all` | M | Revoke all sessions |
+| POST | `/auth/change-password` | M | Requires current password; revokes other sessions |
+| GET | `/auth/sessions` | 2 | List active sessions/devices |
+| DELETE | `/auth/sessions/{family_id}` | 2 | Revoke one device |
+| POST | `/auth/verify-email/request` | 2 | Send verification email. **Required before public release** (D-21) |
+| POST | `/auth/verify-email/confirm` | 2 | Confirm with token |
+| POST | `/auth/password-reset/request` | 2 | Always `202`, never reveals whether email exists. **Required before public release** (D-21) |
+| POST | `/auth/password-reset/confirm` | 2 | New password with token |
+
+### Users and profile
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/users/me` | M | Account + profile + onboarding state |
+| PATCH | `/users/me` | M | Update display name |
+| GET | `/users/me/profile` | M | Financial profile |
+| PATCH | `/users/me/profile` | M | Update profile (all fields optional except currency/time zone) |
+| POST | `/users/me/onboarding/complete` | M | Mark onboarding done |
+| POST | `/users/me/export` | M | Start full data export (JSON/CSV zip) |
+| DELETE | `/users/me` | M | Request account deletion (password required) |
+
+### Income sources
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/income-sources` | M | List |
+| POST | `/income-sources` | M | Create |
+| PATCH | `/income-sources/{id}` | M | Update |
+| DELETE | `/income-sources/{id}` | M | Soft delete |
+
+### Categories
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/categories?kind=expense&include_archived=false` | M | List |
+| POST | `/categories` | M | Create |
+| PATCH | `/categories/{id}` | M | Rename, recolour, archive, reorder |
+| DELETE | `/categories/{id}` | M | Deletes if unused, otherwise `409` suggesting archive |
+
+### Transactions
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/transactions` | M | List with filters: `from`, `to`, `type`, `category_id`, `income_source_id`, `q`, `min_amount`, `max_amount`, `limit`, `cursor` |
+| POST | `/transactions` | M | Create |
+| GET | `/transactions/{id}` | M | Get |
+| PATCH | `/transactions/{id}` | M | Update |
+| DELETE | `/transactions/{id}` | M | Soft delete |
+| GET | `/transactions/export.csv?from=&to=` | M | CSV download |
+| GET | `/transactions/export.pdf?from=&to=` | 2 | PDF download |
+
+### Budgets
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/budgets?month=2026-11` | M | Budgets with computed status for the month |
+| POST | `/budgets` | M | Create |
+| GET | `/budgets/{id}?month=2026-11` | M | Get with status |
+| PATCH | `/budgets/{id}` | M | Update amount, thresholds or `repeats_monthly` for that month only |
+| DELETE | `/budgets/{id}` | M | Soft delete |
+
+### Savings goals
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/goals` | M | List with progress |
+| POST | `/goals` | M | Create |
+| GET | `/goals/{id}` | M | Get with progress |
+| PATCH | `/goals/{id}` | M | Update / pause / cancel |
+| DELETE | `/goals/{id}` | M | Soft delete |
+| GET | `/goals/{id}/contributions` | M | List contributions |
+| POST | `/goals/{id}/contributions` | M | Add contribution (negative = withdrawal) |
+| DELETE | `/goals/{id}/contributions/{contribution_id}` | M | Remove |
+
+### Analytics and reports
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/analytics/dashboard?month=2026-11` | M | Totals, by category, budgets, goals, recent transactions |
+| GET | `/analytics/spending-by-category?from=&to=` | M | Category totals and percentages |
+| GET | `/analytics/trend?months=6` | M | Income vs expense per month |
+| GET | `/reports/monthly/2026-11` | M | Monthly summary JSON |
+| POST | `/reports/monthly/2026-11/pdf` | 2 | Generate PDF (sync small, `202` + job for large) |
+| GET | `/reports/exports/{id}` | 2 | Export status + short-lived download URL |
+| GET | `/reports/exports/{id}/download` | 2 | Download file (auth required) |
+
+### Recurring rules (Phase 2)
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/recurring` | 2 | List with next occurrence |
+| POST | `/recurring` | 2 | Create |
+| PATCH | `/recurring/{id}` | 2 | Update, pause, resume |
+| DELETE | `/recurring/{id}` | 2 | End rule (past transactions kept) |
+| GET | `/recurring/upcoming?days=30` | 2 | Upcoming occurrences |
+
+### Receipts (Phase 2)
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| POST | `/receipts` | 2 | Upload image (`multipart/form-data`, field `file`) → `202` |
+| GET | `/receipts` | 2 | List |
+| GET | `/receipts/{id}` | 2 | Status and extracted fields |
+| GET | `/receipts/{id}/image` | 2 | Stream image (auth required, no public URLs) |
+| POST | `/receipts/{id}/confirm` | 2 | Create transaction from reviewed fields |
+| POST | `/receipts/{id}/reprocess` | 2 | Retry OCR |
+| DELETE | `/receipts/{id}` | 2 | Delete receipt and file |
+
+### AI assistant (Phase 2)
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| POST | `/assistant/consent` | 2 | Enable/disable (`{ "enabled": true }`), records consent time |
+| GET | `/assistant/conversations` | 2 | List |
+| POST | `/assistant/conversations` | 2 | Start conversation |
+| GET | `/assistant/conversations/{id}` | 2 | Messages |
+| POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question |
+| DELETE | `/assistant/conversations/{id}` | 2 | Delete conversation |
+| GET | `/assistant/usage` | 2 | Today's quota usage |
+
+### Notifications
+
+| Method | Path | Phase | Description |
+|---|---|---|---|
+| GET | `/notifications/preferences` | M | Get preferences (stored from MVP, used in Phase 2) |
+| PATCH | `/notifications/preferences` | M | Update |
+| GET | `/notifications?unread=true` | 2 | In-app inbox |
+| POST | `/notifications/{id}/read` | 2 | Mark read |
+| POST | `/notifications/read-all` | 2 | Mark all read |
+| GET | `/notifications/unsubscribe?token=` | 2 | One-click email unsubscribe (signed token, no login) |
+
+## 3. Request and response examples
+
+### 3.1 Register
+
+```http
+POST /api/v1/auth/register
+Content-Type: application/json
+
+{
+  "email": "asha@example.com",
+  "password": "example-only-N0t-a-real-password",
+  "display_name": "Asha",
+  "device_name": "Android – Pixel 7",
+  "accepted_terms_version": "2026-11"
+}
+```
+
+```http
+HTTP/1.1 201 Created
+
+{
+  "user": {
+    "id": "0193a1b2-7c4e-7d10-9b8a-5f6e2c1d3a40",
+    "email": "asha@example.com",
+    "display_name": "Asha",
+    "email_verified": false,
+    "onboarding_completed": false,
+    "created_at": "2026-11-30T07:10:00Z"
+  },
+  "tokens": {
+    "token_type": "Bearer",
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "expires_in": 900,
+    "refresh_token": "rt_9pX3...opaque...Qz",
+    "refresh_expires_in": 2592000
+  }
+}
+```
+
+Errors: `409 email_taken`, `422 validation_error` (weak password, invalid email).
+
+Registration collects only email, password and display name; no income or other personal fields (D-20). The new profile is created with the India defaults `INR`, `en-IN`, `Asia/Kolkata` (D-15), or the device locale's values when the app sends them, and the user confirms or changes them in onboarding.
+
+### 3.2 Login
+
+```http
+POST /api/v1/auth/login
+{ "email": "asha@example.com", "password": "example-only-N0t-a-real-password", "device_name": "Windows – Desktop" }
+```
+
+`200` with the same `tokens` object (and `user`). Wrong email or password both return:
+
+```json
+{ "status": 401, "code": "invalid_credentials", "title": "Invalid email or password" }
+```
+
+### 3.3 Refresh
+
+```http
+POST /api/v1/auth/refresh
+{ "refresh_token": "rt_9pX3...opaque...Qz" }
+```
+
+`200` → new `access_token` and **new** `refresh_token`; the old one is now invalid. Reusing an old refresh token returns `401 token_reused` and revokes that session family.
+
+### 3.4 Get current user
+
+```http
+GET /api/v1/users/me
+Authorization: Bearer eyJ...
+```
+
+```json
+{
+  "id": "0193a1b2-7c4e-7d10-9b8a-5f6e2c1d3a40",
+  "email": "asha@example.com",
+  "display_name": "Asha",
+  "email_verified": false,
+  "onboarding_completed": true,
+  "profile": {
+    "base_currency": "INR",
+    "time_zone": "Asia/Kolkata",
+    "locale": "en-IN",
+    "first_name": null,
+    "last_name": null,
+    "date_of_birth": null,
+    "occupation": "Software engineer",
+    "employment_type": "salaried",
+    "household_size": null,
+    "ai_assistant_enabled": false
+  }
+}
+```
+
+### 3.5 Update profile
+
+```http
+PATCH /api/v1/users/me/profile
+{ "occupation": null, "household_size": 3, "time_zone": "Asia/Kolkata" }
+```
+
+`200` with the full profile. Setting an optional field to `null` clears it.
+
+### 3.6 Create transaction
+
+```http
+POST /api/v1/transactions
+Authorization: Bearer eyJ...
+Idempotency-Key: 5b0f2a8e-2d1c-4f7a-9a51-0c3e6d9b7e21
+
+{
+  "type": "expense",
+  "amount": "450.00",
+  "occurred_on": "2026-11-29",
+  "category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70",
+  "merchant": "Fresh Mart",
+  "note": "Weekly groceries",
+  "payment_method": "upi"
+}
+```
+
+```http
+HTTP/1.1 201 Created
+Location: /api/v1/transactions/0193a1c0-1111-7abc-8def-001122334455
+
+{
+  "id": "0193a1c0-1111-7abc-8def-001122334455",
+  "type": "expense",
+  "amount": "450.00",
+  "currency": "INR",
+  "occurred_on": "2026-11-29",
+  "category": { "id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "name": "Groceries", "color": "#4CAF50", "icon": "shopping_cart" },
+  "income_source": null,
+  "merchant": "Fresh Mart",
+  "note": "Weekly groceries",
+  "payment_method": "upi",
+  "source": "manual",
+  "receipt_id": null,
+  "recurring_rule_id": null,
+  "created_at": "2026-11-30T07:15:42Z",
+  "updated_at": "2026-11-30T07:15:42Z"
+}
+```
+
+Validation: `amount` > 0, ≤ 2 decimals, ≤ 999,999,999,999.99; `occurred_on` not more than 1 year in the future; `category_id` must belong to the user and match the type; `income_source_id` only for income. Unknown fields are rejected (`extra = "forbid"`).
+
+### 3.7 List transactions
+
+```http
+GET /api/v1/transactions?from=2026-11-01&to=2026-11-30&type=expense&limit=2
+```
+
+```json
+{
+  "items": [
+    { "id": "0193a1c0-1111-7abc-8def-001122334455", "type": "expense", "amount": "450.00", "currency": "INR", "occurred_on": "2026-11-29", "category": { "id": "…", "name": "Groceries" }, "merchant": "Fresh Mart" },
+    { "id": "0193a1bf-2222-7abc-8def-001122334466", "type": "expense", "amount": "120.00", "currency": "INR", "occurred_on": "2026-11-28", "category": { "id": "…", "name": "Transport" }, "merchant": "Metro" }
+  ],
+  "next_cursor": "eyJkIjoiMjAyNi0xMS0yOCIsImlkIjoiMDE5M2ExYmYtMjIyMiJ9",
+  "totals": { "income": "0.00", "expense": "570.00" }
+}
+```
+
+### 3.8 Create budget and read status
+
+```http
+POST /api/v1/budgets
+{ "category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "month": "2026-11", "amount": "6000.00", "repeats_monthly": true, "alert_thresholds": [80, 100] }
+```
+
+Budgets are calendar-month budgets (D-18). Omit `category_id` for the overall monthly budget. A second budget for the same category and month returns `409 duplicate_budget`, enforced by a unique index so concurrent requests cannot both succeed (D-19).
+
+```http
+```
+
+```http
+GET /api/v1/budgets?month=2026-11
+```
+
+```json
+{
+  "month": "2026-11",
+  "items": [
+    {
+      "id": "0193a1d0-3333-7abc-8def-001122334477",
+      "category": { "id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "name": "Groceries" },
+      "month": "2026-11",
+      "repeats_monthly": true,
+      "amount": "6000.00",
+      "spent": "4870.50",
+      "remaining": "1129.50",
+      "percent_used": "81.18",
+      "status": "warning"
+    }
+  ],
+  "overall": { "amount": "40000.00", "spent": "28754.25", "remaining": "11245.75", "percent_used": "71.89", "status": "ok" }
+}
+```
+
+`status`: `ok` (< first threshold), `warning`, `exceeded`.
+
+### 3.9 Savings goal contribution
+
+```http
+POST /api/v1/goals/0193a1e0-4444-7abc-8def-001122334488/contributions
+{ "amount": "2500.00", "contributed_on": "2026-11-30", "note": "November savings" }
+```
+
+```json
+{
+  "id": "0193a1e1-5555-7abc-8def-001122334499",
+  "goal_id": "0193a1e0-4444-7abc-8def-001122334488",
+  "amount": "2500.00",
+  "contributed_on": "2026-11-30",
+  "goal_progress": { "saved": "32500.00", "target": "100000.00", "percent": "32.50", "status": "active" }
+}
+```
+
+### 3.10 Dashboard
+
+```http
+GET /api/v1/analytics/dashboard?month=2026-11
+```
+
+```json
+{
+  "month": "2026-11",
+  "currency": "INR",
+  "income_total": "85000.00",
+  "expense_total": "28754.25",
+  "net": "56245.75",
+  "savings_rate_percent": "66.17",
+  "by_category": [
+    { "category_id": "…", "name": "Housing/Rent", "amount": "15000.00", "percent": "52.17" },
+    { "category_id": "…", "name": "Groceries", "amount": "4870.50", "percent": "16.94" }
+  ],
+  "budgets": { "on_track": 4, "warning": 1, "exceeded": 0 },
+  "goals": [ { "id": "…", "name": "Emergency fund", "percent": "32.50" } ],
+  "recent_transactions": [ { "id": "…", "amount": "450.00", "type": "expense", "merchant": "Fresh Mart", "occurred_on": "2026-11-29" } ]
+}
+```
+
+### 3.11 CSV export
+
+```http
+GET /api/v1/transactions/export.csv?from=2026-11-01&to=2026-11-30
+Accept: text/csv
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/csv; charset=utf-8
+Content-Disposition: attachment; filename="spendscope-transactions-2026-11-01_2026-11-30.csv"
+
+date,type,amount,currency,category,income_source,merchant,note,payment_method,source
+2026-11-29,expense,450.00,INR,Groceries,,Fresh Mart,Weekly groceries,upi,manual
+```
+
+### 3.12 Upload receipt (Phase 2)
+
+```http
+POST /api/v1/receipts
+Content-Type: multipart/form-data; boundary=----X
+Idempotency-Key: 8c1d...
+
+------X
+Content-Disposition: form-data; name="file"; filename="receipt.jpg"
+Content-Type: image/jpeg
+
+<binary>
+------X--
+```
+
+```http
+HTTP/1.1 202 Accepted
+{ "id": "0193a1f0-6666-7abc-8def-0011223344aa", "status": "pending" }
+```
+
+```http
+GET /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa
+```
+
+```json
+{
+  "id": "0193a1f0-6666-7abc-8def-0011223344aa",
+  "status": "processed",
+  "extracted": {
+    "merchant": "Fresh Mart",
+    "date": "2026-11-29",
+    "total": "450.00",
+    "tax": "21.43",
+    "currency": "INR",
+    "items": [ { "name": "Milk 1L", "quantity": "2", "amount": "120.00" } ],
+    "confidence": { "merchant": 0.93, "date": 0.97, "total": 0.99 }
+  },
+  "suggested_category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70",
+  "transaction_id": null
+}
+```
+
+```http
+POST /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa/confirm
+{ "type": "expense", "amount": "450.00", "occurred_on": "2026-11-29", "category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "merchant": "Fresh Mart" }
+```
+
+`201` with the created transaction (same shape as 3.6, `source: "receipt"`, `receipt_id` set).
+
+### 3.13 Ask the AI assistant (Phase 2)
+
+```http
+POST /api/v1/assistant/conversations/0193a200-7777-7abc-8def-0011223344bb/messages
+{ "content": "How much did I spend on food last month compared to October?" }
+```
+
+```json
+{
+  "message": {
+    "id": "0193a201-8888-7abc-8def-0011223344cc",
+    "role": "assistant",
+    "content": "In November 2026 you spent ₹6,240.00 on Food & Dining, up ₹1,110.00 (21.6%) from ₹5,130.00 in October. Most of the increase came from 4 restaurant orders on weekends.",
+    "created_at": "2026-11-30T07:30:05Z"
+  },
+  "sources": [
+    { "tool": "get_spending_summary", "period": { "from": "2026-11-01", "to": "2026-11-30" }, "category": "Food & Dining" },
+    { "tool": "get_spending_summary", "period": { "from": "2026-10-01", "to": "2026-10-31" }, "category": "Food & Dining" }
+  ],
+  "usage": { "messages_today": 3, "daily_limit": 50 }
+}
+```
+
+If the assistant is not enabled: `403 ai_not_enabled`. If the provider fails: `503 provider_unavailable` (the user's message is still saved).
+
+### 3.14 Notification preferences
+
+```http
+PATCH /api/v1/notifications/preferences
+{ "budget_alerts": true, "monthly_report_email": true, "quiet_hours_start": "22:00", "quiet_hours_end": "07:00" }
+```
+
+`200` with the full preferences object.
+
+## 4. Pydantic schema notes (for implementation)
+
+- Money fields: `Annotated[Decimal, Field(gt=0, max_digits=15, decimal_places=2)]`, serialised as strings (`PlainSerializer(lambda v: f"{v:.2f}", return_type=str)`).
+- All request models: `model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)`.
+- Separate `Create`, `Update` (all optional) and `Read` schemas per resource; `Read` never includes `user_id`, password hashes or storage keys.

@@ -1,0 +1,361 @@
+# SpendScope System Architecture
+
+| | |
+|---|---|
+| Status | Draft for review |
+| Version | 0.3 (review decisions applied 2026-11-30; Flutter M0 structure and D-15 approval recorded 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
+| Date | 2026-12-02 |
+| Style | Modular monolith: one Flutter client, one FastAPI backend, one PostgreSQL database |
+
+## 1. Overview
+
+```
+┌──────────────────────────┐        HTTPS / JSON (REST, /api/v1)        ┌───────────────────────────────────────┐
+│ Flutter app              │ ─────────────────────────────────────────▶ │ FastAPI backend (single deployable)   │
+│ Android + Windows        │ ◀───────────────────────────────────────── │                                       │
+│                          │      Bearer access token, refresh token    │  api → services → repositories → ORM  │
+│ - UI (Material 3)        │                                            │                                       │
+│ - State (Riverpod)       │                                            │  integrations/: LLM, OCR, email, files │
+│ - API client (Dio)       │                                            │  jobs/: recurring, reports, emails     │
+│ - Secure token storage   │                                            └───────┬───────────────┬───────────────┘
+│ - (future) SQLite cache  │                                                    │               │
+└──────────────────────────┘                                                    ▼               ▼
+                                                                    ┌──────────────────┐ ┌────────────────────┐
+                                                                    │ PostgreSQL       │ │ File storage       │
+                                                                    │ (all user data)  │ │ (receipt images,   │
+                                                                    └──────────────────┘ │  generated reports)│
+                                                                                         └────────────────────┘
+               Outbound only from the backend: LLM API, OCR API (if cloud), SMTP / email API
+```
+
+Principles:
+
+1. **One backend, one database.** Feature modules live inside one FastAPI application and share one PostgreSQL database. No microservices, message brokers or Kubernetes.
+2. **Thin routes, logic in services, data access in repositories** (as required by `CLAUDE.md`).
+3. **All third-party calls happen on the backend.** The Flutter app never holds API keys for LLM, OCR or email providers.
+4. **Every financial query is scoped by `user_id`** taken from the verified token, never from the request body.
+5. **Money is never a float.** `NUMERIC` → `Decimal` → JSON string → Dart `Decimal`.
+6. **Integrations sit behind small interfaces** (`LlmClient`, `OcrProvider`, `EmailSender`, `FileStore`) so providers can change without touching business logic and tests can use fakes.
+
+## 2. Repository layout
+
+The current scaffold already has the top-level folders. Planned layout (folders marked *new* do not exist yet):
+
+```
+SpendScope/
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # app factory, router registration, middleware
+│   │   ├── api/                 # HTTP layer
+│   │   │   ├── deps.py          # new: get_db, get_current_user, pagination
+│   │   │   └── v1/              # new: auth.py, users.py, transactions.py, ...
+│   │   ├── core/                # config.py, security.py, logging.py, errors.py, database.py
+│   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate
+│   │   ├── schemas/             # Pydantic request/response models
+│   │   ├── services/            # business logic per feature
+│   │   ├── repositories/        # data access, always user-scoped
+│   │   ├── integrations/        # new: llm/, ocr/, email/, storage/
+│   │   ├── jobs/                # new: recurring.py, notifications.py, reports.py, __main__.py
+│   │   └── utils/               # money.py, dates.py, csv helpers
+│   ├── alembic/                 # new: migrations
+│   ├── tests/                   # unit/, integration/ (pytest)
+│   └── requirements.txt         # to be pinned
+├── frontend/spendscope_app/     # Flutter app, Android + Windows targets (M0 shell implemented, see §3)
+├── docs/
+├── scripts/
+└── .github/workflows/
+```
+
+`integrations/` and `jobs/` are the only new top-level backend packages. Both are justified by concrete needs (external providers, scheduled work) and keep that code out of services.
+
+### Module boundaries inside the monolith
+
+The backend is layered first (as `CLAUDE.md` prescribes) and split by feature inside each layer, for example `api/v1/budgets.py`, `services/budget_service.py`, `repositories/budget_repository.py`, `models/budget.py`, `schemas/budget.py`.
+
+| Feature module | Owns tables | May call |
+|---|---|---|
+| auth | users, refresh_tokens, auth_tokens | users |
+| users / profile | user_financial_profiles | — |
+| categories | categories | — |
+| income sources | income_sources | — |
+| transactions | transactions | categories, income sources, receipts |
+| budgets | budgets | transactions (read aggregates) |
+| goals | savings_goals, goal_contributions | — |
+| recurring | recurring_rules | transactions |
+| receipts | receipts | ocr integration, file store, transactions |
+| analytics / reports | report_exports (read-only on others) | transactions, budgets, goals |
+| notifications | notification_preferences, notifications, email_outbox | email integration |
+| assistant | ai_conversations, ai_messages | llm integration, analytics (via scoped tools) |
+
+Rule: a service may call another feature's **service**, never another feature's repository. This keeps the option of splitting a module out later without doing it now.
+
+## 3. Flutter application architecture
+
+### 3.1 Structure (feature-first, layered inside each feature)
+
+```
+lib/
+├── main.dart          # ProviderScope + SpendScopeApp                                   [M0]
+├── app/               # App widget, go_router routes, light/dark themes, theme-mode state [M0]
+├── core/
+│   ├── constants/     # Brand name and tagline                                         [M0]
+│   ├── layout/        # Breakpoints and maximum content widths                         [M0]
+│   ├── theme/         # Brand colour palette                                           [M0]
+│   ├── network/       # Dio client [M0]; auth interceptor (attach token, refresh on 401), error mapping [M1]
+│   ├── storage/       # SecureTokenStore (flutter_secure_storage), preferences         [M1]
+│   ├── money/         # Money type wrapping Decimal + currency, formatting             [T-012]
+│   └── widgets/       # Shared widgets (SpendScope logo)                               [M0]
+└── features/
+    ├── welcome/        [M0]   ├── auth/ [M0 placeholders]   ├── onboarding/
+    ├── profile/               ├── transactions/             ├── categories/
+    ├── budgets/               ├── goals/                    ├── dashboard/
+    ├── reports/               ├── receipts/                 ├── assistant/
+    └── settings/
+        each with:
+        ├── data/          # DTOs (json_serializable/freezed), API data sources, repositories
+        ├── domain/        # entities, repository interfaces (only where useful)
+        └── presentation/  # screens, widgets, Riverpod providers/controllers
+```
+
+`[M0]` marks what exists today; everything else is planned. A feature gets `data/` and `domain/` folders only when it first needs them; `welcome/` and `auth/` currently have only `presentation/`.
+
+Implementation notes from M0:
+
+- **Dependency direction:** `app/` and `features/` may import `core/`; `core/` never imports `app/` or `features/`. The colour palette therefore lives in `core/theme/` (shared widgets use it), while `app/theme/` builds the Material `ThemeData` from it.
+- **Routing:** route paths are constants in `app/routes.dart`, so screens can navigate without importing the router. Login and registration are nested under the welcome route, so Back always returns to Welcome.
+- **App state:** `themeModeProvider` (Riverpod `Notifier`) holds the light/dark choice for the session. It starts from the system setting and is not persisted until `core/storage` exists.
+- **Auth placeholders:** the login and registration screens deliberately have no input fields, so they cannot be mistaken for a working sign-in. Real forms arrive with M1 (T-108).
+
+### 3.2 Choices
+
+| Concern | Recommendation | Reason |
+|---|---|---|
+| State management | **Riverpod** (`flutter_riverpod`) | Compile-safe, testable, no BuildContext coupling; good for async API state. Bloc is a valid alternative. |
+| Routing | `go_router` | Declarative routes, redirect guard for auth/onboarding. |
+| HTTP | `dio` | Interceptors for auth and refresh, cancellation, timeouts. |
+| Models | `freezed` + `json_serializable` | Immutable models, generated JSON. |
+| Money | `decimal` package wrapped in a `Money` class | Never `double` for amounts. |
+| Secure storage | `flutter_secure_storage` | Android Keystore-backed storage; Windows Credential Manager/DPAPI. |
+| Camera / images | `image_picker` (Android camera, Windows file picker); `camera` if custom UI needed | Works on both platforms with one API. |
+| Charts | `fl_chart` | Pure Dart, both platforms. |
+| Local DB (future) | `drift` over SQLite | Typed queries and migrations; supports Windows and Android. |
+
+Installed in M0 and locked in `pubspec.lock` (Flutter 3.50.1, Dart 3.14.0): `flutter_riverpod` 3.5.0, `go_router` 18.1.4, `dio` 5.11.1, `material_ui` 1.11.1. The other packages in the table are added when the feature that needs them is built.
+
+**Material library:** Flutter 3.47 and later deprecate `package:flutter/material.dart`; the app imports `package:material_ui/material_ui.dart`. Before adding a package that uses Material widgets, check that it also imports `material_ui`. Otherwise its `MaterialApp` and `Theme` are different classes from the app's, and it silently ignores the SpendScope theme.
+
+### 3.3 Platform adaptation
+
+- **Android:** bottom navigation, FAB for quick add, camera receipt capture.
+- **Windows:** `NavigationRail` / side navigation, keyboard shortcuts (Ctrl+N new transaction, Ctrl+F search), wider data tables, receipt import from file or drag and drop.
+- Responsive breakpoints decide layout, not the platform alone, so a narrow Windows window still works.
+- Implemented in M0 (`core/layout/app_layout.dart`): Material 3 window size classes, compact below 600 px and expanded from 840 px. Single-column layouts are capped at 560 px and side-by-side layouts at 1120 px, centred, so desktop windows do not get a stretched phone layout.
+
+### 3.4 Environment configuration
+
+The API base URL is passed at build time with `--dart-define=API_BASE_URL=...` (for example `http://10.0.2.2:8000` for the Android emulator, `http://127.0.0.1:8000` for Windows). No secrets are ever passed this way.
+
+It is read in `core/network/api_client.dart`, next to the Dio client, rather than in `app/`, to keep `core/` independent of `app/`. The default is `http://127.0.0.1:8000`, and the client appends `/api/v1/`. When the app starts calling the backend from Android, a debug-only network security config must allow plain HTTP to `10.0.2.2`, because Android blocks cleartext traffic by default ([SECURITY.md §8](SECURITY.md#8-api-security)).
+
+## 4. FastAPI backend architecture
+
+### 4.1 Request lifecycle
+
+```
+HTTP request
+  → middleware: request ID, CORS (desktop dev only), security headers, body size limit, rate limit
+  → router (api/v1/*.py): parses and validates input with Pydantic schemas
+  → dependency get_current_user: verifies JWT, loads active user
+  → service: business rules, permission checks, orchestrates repositories / integrations
+  → repository: SQLAlchemy queries, every query filtered by user_id
+  → database (one SQLAlchemy session per request, committed by the service's unit of work)
+  → response schema (Pydantic) → JSON
+```
+
+### 4.2 Core components
+
+| File | Responsibility |
+|---|---|
+| `core/config.py` | `Settings` via `pydantic-settings`, reads env / `.env` (already in `.env.example`). Fails fast if required secrets are missing outside development. |
+| `core/database.py` | SQLAlchemy 2.x engine and session factory; `get_db` dependency. |
+| `core/security.py` | Password hashing (Argon2id), JWT encode/decode, refresh token generation and hashing. |
+| `core/errors.py` | Domain exceptions (`NotFound`, `Conflict`, `ValidationFailed`) mapped to RFC 9457 problem responses. |
+| `core/logging.py` | Structured JSON logs with redaction of sensitive fields. |
+
+### 4.3 Sync vs async
+
+Recommendation: **synchronous SQLAlchemy sessions with `def` route handlers** for MVP. FastAPI runs them in a thread pool, the code is simpler, and the expected load is small. Outbound integration calls (LLM, OCR, email) use `httpx` and run in jobs or with timeouts. Moving to `AsyncSession` later is possible but not needed.
+
+### 4.4 Background and scheduled work
+
+Some work should not run inside a request: recurring transaction generation, email sending, monthly reports, OCR on slow providers.
+
+Recommendation: a **job runner inside the same codebase**, started as a second process: `python -m app.jobs`. It uses APScheduler (or a simple loop) and the same services and database. Work items are stored in PostgreSQL tables (`email_outbox`, receipt `status`, `recurring_rules.next_run_on`) and claimed with `SELECT ... FOR UPDATE SKIP LOCKED`, so no Redis or broker is needed. In development the same functions can be triggered by a CLI command or a FastAPI `BackgroundTasks` call.
+
+## 5. Database communication
+
+- SQLAlchemy 2.x ORM with typed `Mapped[...]` models; psycopg 3 driver (`postgresql+psycopg://`, already in `.env.example`).
+- Alembic migrations for every schema change; no `create_all()` outside tests.
+- One session per request via dependency; services control transaction boundaries.
+- Repositories expose methods that **require** `user_id` (for example `get(user_id, transaction_id)`), so an unscoped query cannot be written by accident.
+- Aggregations for analytics are done in SQL (`SUM`, `GROUP BY` on indexed columns), not in Python loops.
+- Tests run against a real PostgreSQL test database (decision: see §13) so `NUMERIC`, constraints and time zones behave as in production.
+- Future offline mode: the app's SQLite (drift) mirrors a subset of tables; sync uses `updated_at` and `deleted_at` columns that exist from day one.
+
+## 6. Authentication flow
+
+```
+Register / Login
+  App ──POST /auth/register|login {email, password}──▶ API
+  API: verify password (Argon2id) → create access JWT (15 min) + opaque refresh token (30 days)
+       store SHA-256(refresh token) in refresh_tokens with family_id, device name, expiry
+  API ──{access_token, refresh_token, expires_in}──▶ App
+  App: keep access token in memory, refresh token in secure storage
+
+Authenticated call
+  App ──Authorization: Bearer <access JWT>──▶ API
+  API: verify signature, exp, iss, aud, token type → load user → is_active? → handler
+
+Refresh (on 401 or before expiry)
+  App ──POST /auth/refresh {refresh_token}──▶ API
+  API: look up hash → valid & unused? → mark used, issue new pair in same family
+       reused token? → revoke whole family (possible theft) → 401
+  App: replaces stored refresh token; retries original request once
+
+Logout
+  POST /auth/logout revokes the current family; POST /auth/logout-all revokes all of the user's families.
+```
+
+Details are in [SECURITY.md](SECURITY.md#3-authentication-and-jwt-handling).
+
+## 7. API communication
+
+- REST over HTTPS, JSON bodies, base path `/api/v1`.
+- Amounts are **decimal strings** (`"1250.50"`), dates are ISO 8601 (`2026-11-30`), timestamps are UTC ISO 8601 with `Z`.
+- IDs are UUIDs.
+- Errors use RFC 9457 `application/problem+json` with a stable `code` field.
+- Pagination with `limit` and opaque `cursor` for transaction lists; `page`/`limit` is acceptable for small lists.
+- Idempotency: `POST /transactions` and receipt uploads accept an `Idempotency-Key` header so retries on flaky mobile networks do not create duplicates.
+- OpenAPI schema generated by FastAPI is the contract; Dart DTOs can be generated from it or written by hand against it.
+
+Full endpoint list in [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
+
+## 8. AI integration (Phase 2)
+
+```
+App ──POST /assistant/conversations/{id}/messages {content}──▶ API (user from JWT)
+API assistant_service:
+  1. Check user consent (ai_enabled) and rate limit.
+  2. Build prompt: system instructions + recent conversation turns + user message.
+     No raw financial data is pre-loaded beyond a small profile summary (currency, time zone).
+  3. Call LLM via LlmClient with a fixed set of read-only tools:
+       get_spending_summary(start, end, group_by), list_transactions(filters, limit≤50),
+       get_budget_status(month), get_goal_progress(), get_income_summary(start, end)
+  4. When the model calls a tool, the backend executes it with the authenticated user_id
+     bound by the server. The model never supplies or sees a user_id.
+  5. Tool results are minimised (aggregates, rounded where possible, no email or account identifiers).
+  6. Final answer stored in ai_messages (with token usage), returned to the app.
+     Streaming via Server-Sent Events can be added later.
+```
+
+Guardrails:
+
+- Provider-agnostic `LlmClient` interface; no provider selected yet (D-10, deferred); a fake client is used in development and tests. API key only in backend environment (`AI_API_KEY`).
+- Read-only tools in Phase 2. Any future write action (F-47) returns a draft the user must confirm in the UI.
+- Tool argument validation (date ranges capped, limits capped) to stop prompt injection from widening queries.
+- Text from the user's own records (notes, merchant names, OCR text) is treated as data in prompts, never as instructions.
+- Answers include the period and figures used; a standard "not financial advice" note for advice-like questions.
+- Per-user daily message and token quotas; timeouts and graceful errors when the provider is unavailable.
+
+## 9. OCR processing (Phase 2)
+
+```
+1. App captures image (Android camera / Windows file) → compresses to max ~2000 px, JPEG.
+2. POST /receipts (multipart) → API validates type (JPEG/PNG/PDF by magic bytes), size ≤ 10 MB.
+3. FileStore saves original under a random key: receipts/{user_id}/{receipt_id}.jpg (outside web root).
+4. receipts row created with status = pending → 202 Accepted with receipt id.
+5. Job runner (or BackgroundTasks in MVP of this feature) calls OcrProvider.extract(image):
+     returns raw text + structured fields (merchant, date, total, tax, currency, line items, confidence).
+6. Parser normalises values: amounts → Decimal, dates → user's locale rules, currency → ISO code.
+7. Status → processed (or failed with reason). App polls GET /receipts/{id} or refreshes.
+8. User reviews pre-filled form → POST /receipts/{id}/confirm creates the transaction and links it.
+```
+
+Provider options (decision deferred, see [DECISIONS.md §5](DECISIONS.md#5-deferred-decisions)):
+
+| Option | Pros | Cons |
+|---|---|---|
+| Tesseract on server (`pytesseract`) | Free, data stays on our server | Requires installing the Tesseract binary on the server; weaker on crumpled receipts; we write field parsing |
+| Cloud OCR (Google Cloud Vision, Azure Document Intelligence receipt model, AWS Textract) | High accuracy, receipt-specific field extraction | Per-page cost, receipt images leave our server, needs a data processing agreement |
+| LLM with vision | Strong field extraction and categorisation in one call | Cost, same privacy concern as cloud OCR |
+| On-device Google ML Kit | Free, private, fast | Android only (no Windows), raw text only |
+
+No OCR provider is selected yet (D-09, deferred). The code depends only on the `OcrProvider` interface, with a fake provider for development and tests; the table above is input for the later choice. OCR results are never saved without user confirmation.
+
+## 10. Email integration (Phase 2)
+
+- `EmailSender` interface with implementations: `ConsoleEmailSender` (development, logs to console), `SmtpEmailSender` (any SMTP, config already in `.env.example`), and optionally an HTTP API provider.
+- All emails go through the `email_outbox` table: services insert a row in the same database transaction as the business change; the job runner sends, retries with backoff, and records status. This avoids lost or duplicate emails.
+- Templates (Jinja2, HTML + plain text) live in the backend. Emails never contain full transaction lists; monthly report emails contain a summary and a link or an attached PDF (decision).
+- Every email type respects `notification_preferences`; every non-security email has an unsubscribe link (signed token).
+- Domain authentication (SPF, DKIM, DMARC) is required before production sending.
+
+## 11. Financial report generation
+
+- **Analytics service** produces typed data for a period: totals, by category, by income source, budget status, goal progress, top merchants, month-over-month change. All in SQL with `Decimal` results, period boundaries computed in the user's time zone.
+- **Dashboard** and **monthly summary** screens use the same JSON endpoints.
+- **CSV export (MVP):** streamed response using Python's `csv` module; formula-injection protection (prefix cells starting with `=`, `+`, `-`, `@` with `'`); UTF-8 with BOM for Excel on Windows.
+- **PDF report (Phase 2):** rendered on the backend with a pure-Python library (ReportLab or fpdf2; avoids native GTK dependencies that WeasyPrint needs on Windows). Charts drawn with the PDF library or matplotlib rendered to PNG.
+- Small reports generate synchronously; large ranges create a `report_exports` row, generate in the job runner and expose a short-lived download link. Files expire after 7 days.
+
+## 12. Deployment view (proposal; hosting provider deferred, D-12)
+
+| Environment | Setup |
+|---|---|
+| Local development | Uvicorn on Windows, local PostgreSQL (or Docker later), `ConsoleEmailSender`, fake LLM/OCR providers. |
+| Testing | Pytest against a dedicated PostgreSQL test database, run in GitHub Actions later. |
+| Production (later) | One container or VM running the API process and the job process behind HTTPS (reverse proxy or a PaaS), managed PostgreSQL with daily backups, object storage for receipts and reports. |
+
+## 13. Decisions requiring approval
+
+The full record with reasons is in [DECISIONS.md](DECISIONS.md). Summary after the 2026-11-30 review:
+
+| # | Decision | Outcome | Status |
+|---|---|---|---|
+| D-01 | Backend structure | Modular monolith; layered per `CLAUDE.md`, split by feature; `integrations/` and `jobs/` packages | Approved |
+| D-02 | Money representation | `Decimal` end to end; `NUMERIC(19,4)` in DB, decimal strings in JSON | Approved |
+| D-03 | Primary keys | UUID | Approved |
+| D-04 | Default categories | Copied to each user at registration | Approved |
+| D-05 | Token strategy | 15-min JWT access + rotating opaque refresh token stored hashed | Approved |
+| D-06 | Password hashing | Argon2id | Approved |
+| D-07 | Flutter state management | Riverpod | Approved |
+| D-08 | Background jobs | Separate `python -m app.jobs` process, PostgreSQL as the queue | Proposed |
+| D-09 | OCR provider | Not selected; `OcrProvider` interface | Deferred |
+| D-10 | LLM provider | Not selected; `LlmClient` interface | Deferred |
+| D-11 | Email provider | Not selected; `EmailSender` interface + outbox | Deferred |
+| D-12 | Hosting | Not selected; environment-only configuration, `FileStore` interface | Deferred |
+| D-13 | Test database | Real PostgreSQL | Proposed |
+| D-14 | MVP scope | PRD §4A | Proposed |
+| D-15 | Primary market | India; INR, en-IN, Asia/Kolkata defaults, configurable per user | Approved (2026-12-02) |
+| D-16 | PostgreSQL Row-Level Security | Not in MVP; revisit before public release | Proposed |
+| D-17 | Savings contributions | Separate `goal_contributions` table | Proposed |
+| D-18 | Budget period | Calendar month for MVP; salary cycle later (F-57) | Approved |
+| D-19 | Budget uniqueness | One row per category per month + partial unique indexes | Approved direction |
+| D-20 | Income model | Optional, through income sources; nothing required at registration | Approved direction |
+| D-21 | Email verification and password reset | Phase 2, required before public release | Approved |
+| D-22 | Core stack | Flutter, FastAPI, SQLAlchemy, PostgreSQL | Approved |
+| D-23 | Flutter networking and routing | Dio, go_router | Approved |
+
+## 14. Technical challenges
+
+1. **Money correctness end to end.** JSON numbers become doubles in Dart and JavaScript, so amounts must be strings and parsed into `Decimal`. Rounding rules for tax and splits must be defined once.
+2. **Time zones and month boundaries.** "This month" depends on the user's time zone (default Asia/Kolkata, D-15). MVP budgets are calendar months over `occurred_on`, which is already the user's local date (D-18); the client and server must agree on "today" for defaults and recurring rules.
+3. **Reaching the backend from a phone.** The emulator uses `10.0.2.2`; a physical phone needs the PC's LAN IP or a hosted HTTPS backend. Android blocks cleartext HTTP by default, so dev needs a debug-only network security config.
+4. **Secure storage on Windows.** `flutter_secure_storage` on Windows protects data per Windows user account, not per app; acceptable, but documented.
+5. **OCR accuracy.** Receipts vary in language, layout, and quality; the confirmation step is essential.
+6. **LLM safety and cost.** Prompt injection via notes or receipt text, hallucinated numbers, unpredictable token cost. Tools with server-bound user scope and answer-from-tool-results instructions mitigate this.
+7. **Recurring rules.** Month-end dates (31st), leap years, missed runs while the job was down, and editing a rule that already generated entries.
+8. **Offline sync later.** Conflict resolution and duplicate prevention; UUIDs and `updated_at`/`deleted_at` from day one reduce migration pain.
+9. **Windows toolchain.** Windows desktop builds need Visual Studio with the C++ desktop workload, which is still not installed (`flutter doctor`, 2026-12-02). Android development is unaffected; the Windows layout is covered by widget tests at desktop window sizes until a Windows build is possible.
+10. **Data protection law.** India is the primary market (D-15, approved 2026-12-02), so the baseline is the Digital Personal Data Protection Act 2023.
+11. **Android NDK provisioning.** In cmdline-tools 23.0, `sdkmanager` is a deprecated wrapper around the new Android CLI, and it splits Flutter's `ndk;<version>` argument at the semicolon, so Gradle cannot install the NDK automatically. Install the NDK version Flutter asks for through Android Studio's SDK Manager (currently 28.2.13676358).
