@@ -17,12 +17,12 @@
 - Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
-- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`) and T-106 `/users/me` and profile endpoints (not yet committed) are done.
+- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`) and T-107 default categories (migration `0004`, not yet committed) are done.
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
-- Rest of M1: default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
+- Rest of M1: Flutter auth screens and onboarding (T-108, T-109) and change password (T-110).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
@@ -232,3 +232,11 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Missing profile:** registration always creates one, but a missing row is created with the defaults instead of failing. The insert uses `ON CONFLICT DO NOTHING`, so two simultaneous requests cannot clash.
 - **Tests** (`tests/test_users_me.py`): defaults, partial updates, clearing, every validation rule, idempotent onboarding, two users isolated from each other, the repair never overwriting an existing profile, router-level authentication, and the schema's employment types matching the database constraint.
 - **Verification:** `pytest` passed (204 tests). `ruff format --check`, `ruff check`, `mypy --strict` (59 files) and `alembic check` are clean.
+
+## 2026-12-02 – T-107 default categories
+
+- T-106 was committed as `f8a8308`.
+- **Table:** `categories` (DATABASE.md §4.6) was added in migration `0004_categories`, moved forward from M2 because registration needs it. It has the same-owner rules from DATABASE.md §3: `UNIQUE (user_id, id)` and a composite foreign key so a sub-category's parent belongs to the same user. Names are unique per user and kind, ignoring case, among categories that are not deleted (partial index on `lower(name)`). CHECK constraints cover `kind`, `color` (`#RRGGBB` in upper case) and a category being its own parent. Applied to the development database (it had no users).
+- **Seeding** (`app/services/category_service.py`, called from `auth_service.register`): each new account gets its own copy (D-04) of the 18 expense and 7 income categories listed in DATABASE.md, in the same transaction as the account, with `is_default = true` and the documented order. The Material icon names and colours were chosen for this commit (Groceries uses the `shopping_cart` / `#4CAF50` pair from the API examples) and are easy to change.
+- **Tests:** `tests/test_categories.py` (defaults, unique names ignoring case, per kind and per user, a deleted category freeing its name, CHECK constraints, same-owner parent, cascade on user deletion) and `tests/test_default_categories.py` (the code matches the list in DATABASE.md, well-formed icons and colours, registration creates all 25, separate copies per user, no categories from rejected registrations).
+- **Verification:** `pytest` passed (225 tests). `ruff format --check`, `ruff check`, `mypy --strict` (64 files) and `alembic check` are clean.

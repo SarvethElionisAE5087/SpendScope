@@ -198,6 +198,12 @@ Implemented with `user_financial_profiles` (§4.2) and `notification_preferences
 
 Default set (D-04, copied at registration; tuned for the India market, D-15): Food & Dining, Groceries, Transport, Fuel, Housing/Rent, Utilities, Mobile & Internet, Shopping, Health, Education, Entertainment, Travel, Personal Care, Insurance, EMI/Loans, Gifts & Donations, Fees & Charges, Other; income: Salary, Freelance, Business, Interest, Refund, Gift, Other.
 
+Implemented in M1 (T-107, migration `0004_categories`), earlier than the other M2 tables, because registration copies the default set:
+
+- Constraints: `categories_user_id_id_uq` (target of same-owner foreign keys), `categories_user_id_parent_id_fk` (a parent must belong to the same user), `categories_user_id_kind_name_uq` (the partial, case-insensitive unique name index), `categories_kind_ck`, `categories_color_ck` (`#RRGGBB` in upper case, one spelling per colour) and `categories_not_own_parent_ck`.
+- The defaults are created in the same transaction as the account, with `is_default = true` and `sort_order` following the list above (0 = first, separately per kind). Their Material icon names and colours are defined in `backend/app/services/category_service.py`; a test checks that its names match this list.
+- Accounts created before migration 0004 get no categories (there were none). The database does not check that a sub-category has the same kind as its parent; that rule belongs in the categories service (T-201).
+
 ### 4.7 transactions
 
 | Column | Type | Null | Notes |
@@ -448,7 +454,7 @@ class Transaction(Base):
 ## 7. Migrations
 
 - Alembic with autogenerate, reviewed by hand; one migration per feature PR. Revision files use sequential IDs and are named `<rev-id>_<slug>.py`, for example `alembic revision --autogenerate --rev-id 0001 -m "mvp core"` creates `0001_mvp_core.py`.
-- MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), then categories, income_sources and transactions (M2), budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
+- MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), `0003_users_terms_consent` (M1, done), `0004_categories` (M1, done; needed for the default categories at registration), then income_sources and transactions (M2), budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
 - Later migrations add auth_tokens, recurring_rules, receipts, notifications, email_outbox, ai_conversations, ai_messages. (`transactions.recurring_rule_id` FK is added with recurring_rules.)
 - Data seeding (default categories) is application code run at registration, not a migration.
 

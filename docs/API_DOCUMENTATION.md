@@ -262,6 +262,7 @@ As implemented (T-103):
 - The password must meet the policy in SECURITY.md §2. Violations return `422 validation_error` with `errors: [{"field": "password", ...}]`; the password is never echoed.
 - Unknown fields return `422`.
 - `accepted_terms_version` is required (1–20 characters). It is stored as `users.terms_version`, together with `terms_accepted_at` set from the server clock, as the consent record (DATABASE.md §4.1).
+- The account gets its own copy of the 25 default categories (18 expense, 7 income; DATABASE.md §4.6, D-04) in the same transaction (T-107).
 - Auth responses carry `Cache-Control: no-store`.
 
 ### 3.2 Login

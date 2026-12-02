@@ -28,6 +28,7 @@ from app.core.security import (
 )
 from app.models import RefreshToken, User
 from app.repositories import refresh_token_repository, user_repository
+from app.services import category_service
 from app.utils.ids import new_id
 
 _EMAIL_UNIQUE_INDEX = "users_email_lower_uq"
@@ -113,7 +114,8 @@ def register(
     terms_version: str,
     jwt_secret: str,
 ) -> tuple[User, IssuedTokens]:
-    """Create an account with an empty profile and default preferences, and sign it in.
+    """Create an account with an empty profile, default preferences and the default
+    categories (D-04), and sign it in.
 
     Records which version of the terms and privacy notice the user accepted, with the
     server's time of acceptance (consent record, docs/DATABASE.md §4.1).
@@ -146,6 +148,7 @@ def register(
         if _EMAIL_UNIQUE_INDEX in str(exc.orig):
             raise _email_taken() from exc
         raise
+    category_service.create_default_categories(db, user.id)
     tokens = _start_session(db, user, device_name, now, jwt_secret)
     db.commit()
     return user, tokens
