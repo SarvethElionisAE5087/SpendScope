@@ -2,6 +2,7 @@
 
 import pytest
 from sqlalchemy import Engine, inspect, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from alembic import command
@@ -39,6 +40,25 @@ def test_models_and_migrations_are_in_sync(db_engine: Engine) -> None:
     """Fails when a model changes without a matching Alembic migration."""
     with db_engine.connect() as connection:
         command.check(alembic_config(connection))
+
+
+def test_terms_migration_refuses_to_invent_consent_for_existing_users(db_engine: Engine) -> None:
+    """Migration 0003 must fail, not backfill, when users exist without a consent record."""
+    with db_engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            config = alembic_config(connection)
+            command.downgrade(config, "0002")
+            connection.execute(
+                text(
+                    "INSERT INTO users (id, email, password_hash, display_name) "
+                    "VALUES (gen_random_uuid(), 'old@example.test', 'x', 'Old account')"
+                )
+            )
+            with pytest.raises(IntegrityError, match="terms_version"):
+                command.upgrade(config, "0003")
+        finally:
+            transaction.rollback()
 
 
 def test_every_migration_can_be_reversed_and_reapplied(db_engine: Engine) -> None:

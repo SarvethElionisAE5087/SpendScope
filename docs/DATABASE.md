@@ -98,8 +98,16 @@ Columns `created_at`, `updated_at` exist on every table and are omitted below un
 | last_login_at | timestamptz | yes | |
 | onboarding_completed_at | timestamptz | yes | drives the onboarding redirect |
 | deletion_requested_at | timestamptz | yes | account deletion grace period |
+| terms_version | varchar(20) | no | version of the terms of use and privacy notice the user accepted, for example `2026-11` |
+| terms_accepted_at | timestamptz | no | when that version was accepted |
 
-Implemented in migration `0001_users` (`backend/app/models/user.py`). The case-insensitive unique index is named `users_email_lower_uq`. IDs are UUIDv7 from `backend/app/utils/ids.py`.
+Implemented in migrations `0001_users` and `0003_users_terms_consent` (`backend/app/models/user.py`). The case-insensitive unique index is named `users_email_lower_uq`. IDs are UUIDv7 from `backend/app/utils/ids.py`.
+
+**Consent record (added 2026-12-02).** India's Digital Personal Data Protection Act 2023 (decision D-15) expects a record of the notice and consent each user agreed to. Registration requires `accepted_terms_version`, and stores it with the acceptance time; both columns are `NOT NULL`, so no account can exist without a consent record.
+
+- **Changed terms:** when the terms change, the app asks the user to accept the new version, and both columns are updated.
+- **Full history:** if a history of every accepted version is needed later, add a `consent_records` table.
+- **Migration safety:** migration `0003` adds the columns without a default and does not backfill, because inventing consent records would be wrong. It fails on a database that already has users without a consent record, and the owner decides how to handle those accounts.
 
 ### 4.2 user_financial_profiles (1:1 with users)
 

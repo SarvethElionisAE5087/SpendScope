@@ -27,6 +27,10 @@ class User(TimestampMixin, Base):
     onboarding_completed_at: Mapped[datetime | None]
     # Start of the account deletion grace period.
     deletion_requested_at: Mapped[datetime | None]
+    # Consent record (DPDP Act 2023): which version of the terms and privacy notice the user
+    # accepted, and when. Set at registration; updated when the user accepts new terms.
+    terms_version: Mapped[str] = mapped_column(String(20))
+    terms_accepted_at: Mapped[datetime]
 
 
 Index("users_email_lower_uq", func.lower(User.email), unique=True)

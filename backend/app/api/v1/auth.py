@@ -40,6 +40,7 @@ def register(body: RegisterRequest, db: DbSession) -> AuthResponse:
         password=body.password,
         display_name=body.display_name,
         device_name=body.device_name,
+        terms_version=body.accepted_terms_version,
         jwt_secret=_jwt_secret(),
     )
     return AuthResponse(user=UserRead.from_user(user), tokens=_token_pair(tokens))

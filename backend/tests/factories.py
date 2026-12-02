@@ -1,5 +1,6 @@
 """Builders for test data. Objects are flushed inside the test's rolled-back session."""
 
+from datetime import UTC, datetime
 from functools import cache
 from itertools import count
 from typing import Any
@@ -28,6 +29,8 @@ def make_user(session: Session, **overrides: Any) -> User:
         "email": f"user{number}@example.test",
         "display_name": f"Test User {number}",
         "password_hash": _test_password_hash(),
+        "terms_version": "test-terms",
+        "terms_accepted_at": datetime.now(UTC),
         **overrides,
     }
     user = User(**values)

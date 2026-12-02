@@ -51,7 +51,9 @@ def test_email_uniqueness_ignores_case(user_factory: Callable[..., User]) -> Non
         user_factory(email="ASHA@example.test")
 
 
-@pytest.mark.parametrize("column", ["email", "display_name", "password_hash"])
+@pytest.mark.parametrize(
+    "column", ["email", "display_name", "password_hash", "terms_version", "terms_accepted_at"]
+)
 def test_required_columns_cannot_be_null(user_factory: Callable[..., User], column: str) -> None:
     with pytest.raises(IntegrityError, match="not-null"):
         user_factory(**{column: None})

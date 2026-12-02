@@ -261,7 +261,7 @@ As implemented (T-103):
 - `display_name` is 1–100 characters with no control characters; `device_name` is optional (1–100 characters).
 - The password must meet the policy in SECURITY.md §2. Violations return `422 validation_error` with `errors: [{"field": "password", ...}]`; the password is never echoed.
 - Unknown fields return `422`.
-- `accepted_terms_version` is required and validated (1–20 characters) but **not stored yet**, because DATABASE.md has no column for it (open question).
+- `accepted_terms_version` is required (1–20 characters). It is stored as `users.terms_version`, together with `terms_accepted_at` set from the server clock, as the consent record (DATABASE.md §4.1).
 - Auth responses carry `Cache-Control: no-store`.
 
 ### 3.2 Login

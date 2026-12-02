@@ -110,9 +110,14 @@ def register(
     password: str,
     display_name: str,
     device_name: str | None,
+    terms_version: str,
     jwt_secret: str,
 ) -> tuple[User, IssuedTokens]:
-    """Create an account with an empty profile and default preferences, and sign it in."""
+    """Create an account with an empty profile and default preferences, and sign it in.
+
+    Records which version of the terms and privacy notice the user accepted, with the
+    server's time of acceptance (consent record, docs/DATABASE.md §4.1).
+    """
     try:
         check_password_policy(password)
     except PasswordPolicyError as exc:
@@ -130,6 +135,8 @@ def register(
         password_hash=hash_password(password),
         display_name=display_name,
         last_login_at=now,
+        terms_version=terms_version,
+        terms_accepted_at=now,
     )
     try:
         user_repository.add_with_defaults(db, user)

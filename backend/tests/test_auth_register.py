@@ -3,6 +3,7 @@
 import logging
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -53,6 +54,9 @@ def test_register_creates_the_account_and_signs_in(client: TestClient, db_sessio
     stored_user = db_session.get(User, user_id)
     assert stored_user is not None
     assert stored_user.password_hash.startswith("$argon2id$")
+    # Consent record: the accepted version and the server's time of acceptance.
+    assert stored_user.terms_version == "2026-11"
+    assert abs(stored_user.terms_accepted_at - datetime.now(UTC)) < timedelta(minutes=1)
     profile = db_session.get(UserFinancialProfile, user_id)
     assert profile is not None
     assert profile.base_currency == "INR"
