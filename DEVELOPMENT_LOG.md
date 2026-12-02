@@ -17,12 +17,12 @@
 - Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
-- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (migration `0002_account_tables`) and most of T-102 password hashing are done but not yet committed.
+- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`) and T-102 password hashing, including the common-password list, are done.
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
-- Rest of M1: the common-password list for T-102 (needs an approved source), auth endpoints (T-103 – T-105), `/users/me` (T-106), default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
+- Rest of M1: auth endpoints (T-103 – T-105), `/users/me` (T-106), default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
@@ -177,3 +177,11 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Test user factory:** users now get a real Argon2id hash of a shared `TEST_PASSWORD`, computed once per test run, so later login tests can sign in as them.
 - **Test speed:** the "database unreachable" test now uses a 1 s connect timeout; Windows retries refused connections until the timeout. The suite went from 7.7 s to 3.7 s.
 - **Verification:** `pytest` passed (74 tests). `ruff format --check`, `ruff check`, `mypy --strict` (36 files) and `alembic check` are clean. The migration round-trip test covers `0002`.
+
+## 2026-12-02 – T-102 completed: common-password list
+
+- T-101 and the first part of T-102 were committed as `ef33cf4`.
+- **List:** SecLists `Passwords/Common-Credentials/Pwdb_top-100000.txt`, downloaded with owner approval from the official repository at commit `c4a05c4`. The repository licence was confirmed as MIT. Stored as `backend/app/data/common_passwords_top_100000.txt` with `SecLists-LICENSE.txt` and a README recording source, commit, SHA-256 and size. SecLists' own list was chosen over the NCSC and xato lists in the same folder, because those come from other publishers with their own terms.
+- **Integrity:** `.gitattributes` turns off line-ending conversion for `backend/app/data/*.txt`, and a test checks the file's SHA-256.
+- **Matching:** only entries of 10 or more characters are loaded, because shorter ones already fail the length rule. That leaves 9,084 distinct entries, loaded on first use. Comparison ignores case and Unicode form, so `QWERTYUIOP` and full-width variants are rejected too. Two older tests used repeated-letter passwords, which the list now rejects, and were updated.
+- **Verification:** `pytest` passed (80 tests); ruff and `mypy --strict` are clean.

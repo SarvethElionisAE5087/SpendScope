@@ -1,0 +1,3 @@
+# Bundled data must stay byte-identical to its source so its SHA-256 can be checked
+# (backend/app/data/README.md). Disable line-ending conversion for it.
+backend/app/data/*.txt -text

@@ -8,12 +8,18 @@ Passwords are never logged or returned.
 
 import unicodedata
 from functools import cache
+from pathlib import Path
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError
 
 MIN_PASSWORD_LENGTH = 10
 MAX_PASSWORD_LENGTH = 128
+
+# SecLists' 100,000 most common breached passwords (MIT); provenance in app/data/README.md.
+COMMON_PASSWORDS_FILE = (
+    Path(__file__).resolve().parents[1] / "data" / "common_passwords_top_100000.txt"
+)
 
 # Starting parameters from SECURITY.md §2: 64 MiB memory, 3 passes, 1 lane. Set explicitly
 # because the library's defaults may change. Tune so one hash takes about 250 to 500 ms on the
@@ -36,18 +42,47 @@ def normalize_password(password: str) -> str:
     return unicodedata.normalize("NFKC", password)
 
 
+def _comparison_form(password: str) -> str:
+    """Form used to compare against the common-password list: ignores case and Unicode form."""
+    return normalize_password(password).casefold()
+
+
+@cache
+def _common_passwords() -> frozenset[str]:
+    """Entries of the list that are long enough to pass the length rule, loaded on first use.
+
+    Shorter entries (about 90% of the list) are already rejected by the length rule, so
+    they are not kept in memory.
+    """
+    with COMMON_PASSWORDS_FILE.open(encoding="utf-8") as lines:
+        entries = (line.rstrip("\r\n") for line in lines)
+        return frozenset(
+            _comparison_form(entry)
+            for entry in entries
+            if len(normalize_password(entry)) >= MIN_PASSWORD_LENGTH
+        )
+
+
+def is_common_password(password: str) -> bool:
+    return _comparison_form(password) in _common_passwords()
+
+
 def check_password_policy(password: str) -> None:
-    """Raise PasswordPolicyError if the password is too short or too long.
+    """Raise PasswordPolicyError if the password is too short, too long or too common.
 
     Length is counted after normalisation. All characters are allowed, including spaces and
-    Unicode, and there are no composition rules (SECURITY.md §2). The check against common
-    and breached passwords is added with the password list (T-102 follow-up).
+    Unicode, and there are no composition rules (SECURITY.md §2). Passwords from the list of
+    the 100,000 most common breached passwords are rejected, ignoring case.
     """
     length = len(normalize_password(password))
     if length < MIN_PASSWORD_LENGTH:
         raise PasswordPolicyError(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
     if length > MAX_PASSWORD_LENGTH:
         raise PasswordPolicyError(f"Use at most {MAX_PASSWORD_LENGTH} characters.")
+    if is_common_password(password):
+        raise PasswordPolicyError(
+            "This password is too common and easy to guess. Choose a different one."
+        )
 
 
 def hash_password(password: str) -> str:

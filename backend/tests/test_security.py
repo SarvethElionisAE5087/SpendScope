@@ -1,18 +1,25 @@
 """Password hashing, verification and policy (T-102, docs/SECURITY.md §2)."""
 
+import hashlib
+
 import pytest
 from argon2 import PasswordHasher, Type
 
 from app.core.security import (
+    COMMON_PASSWORDS_FILE,
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
     PasswordPolicyError,
     check_password_policy,
     hash_password,
+    is_common_password,
     password_needs_rehash,
     verify_dummy_password,
     verify_password,
 )
+
+# Documented in app/data/README.md; update both together when refreshing the list.
+COMMON_PASSWORDS_SHA256 = "07f876a616f08fb2cc5c3e0ce04e4a6d1123380580472b0997baebc4e8226977"
 
 PASSWORD = "correct horse battery staple"
 
@@ -67,15 +74,40 @@ def test_dummy_verification_runs_without_error() -> None:
 @pytest.mark.parametrize(
     "password",
     [
-        "a" * MIN_PASSWORD_LENGTH,
-        "x" * MAX_PASSWORD_LENGTH,
+        "plum4orbit",  # exactly the minimum length
+        "z" * MAX_PASSWORD_LENGTH,
         "spaces are fine here",
         "पासवर्ड सुरक्षित है",  # any Unicode is allowed
         "no digits or symbols needed",
     ],
 )
-def test_policy_accepts_passwords_of_allowed_length(password: str) -> None:
+def test_policy_accepts_uncommon_passwords_of_allowed_length(password: str) -> None:
+    assert len(password) >= MIN_PASSWORD_LENGTH
     check_password_policy(password)
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "qwertyuiop",
+        "QWERTYUIOP",  # case does not help
+        # Full-width letters (U+FF51 and on) normalise to the same password.
+        "".join(chr(ord(letter) + 0xFEE0) for letter in "qwertyuiop"),
+        "1q2w3e4r5t",
+        "1234567890",
+    ],
+)
+def test_policy_rejects_common_passwords(password: str) -> None:
+    assert is_common_password(password)
+    with pytest.raises(PasswordPolicyError, match="too common"):
+        check_password_policy(password)
+
+
+def test_common_password_list_is_unchanged() -> None:
+    """The bundled list must match its documented source (app/data/README.md)."""
+    assert hashlib.sha256(COMMON_PASSWORDS_FILE.read_bytes()).hexdigest() == (
+        COMMON_PASSWORDS_SHA256
+    )
 
 
 @pytest.mark.parametrize(
