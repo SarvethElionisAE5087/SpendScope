@@ -39,3 +39,20 @@ def test_models_and_migrations_are_in_sync(db_engine: Engine) -> None:
     """Fails when a model changes without a matching Alembic migration."""
     with db_engine.connect() as connection:
         command.check(alembic_config(connection))
+
+
+def test_every_migration_can_be_reversed_and_reapplied(db_engine: Engine) -> None:
+    """Runs all downgrades, then all upgrades, inside a transaction that is rolled back.
+
+    PostgreSQL can roll back schema changes, so the test database is left untouched.
+    """
+    with db_engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            config = alembic_config(connection)
+            command.downgrade(config, "base")
+            assert not inspect(connection).has_table("users")
+            command.upgrade(config, "head")
+            assert inspect(connection).has_table("users")
+        finally:
+            transaction.rollback()

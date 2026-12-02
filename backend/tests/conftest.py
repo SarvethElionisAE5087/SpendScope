@@ -5,7 +5,8 @@ TEST_DATABASE_URL (decision D-13). Migrations are applied once per test run, and
 runs inside a transaction that is rolled back afterwards, even if the code under test commits.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +16,8 @@ from sqlalchemy.orm import Session
 from alembic import command
 from app.core.database import create_db_engine, get_db
 from app.main import app
+from app.models import User
+from tests.factories import make_user
 from tests.support import alembic_config, resolve_test_database_url, rollback_session
 
 
@@ -31,6 +34,16 @@ def db_engine() -> Iterator[Engine]:
 def db_session(db_engine: Engine) -> Iterator[Session]:
     with rollback_session(db_engine) as session:
         yield session
+
+
+@pytest.fixture
+def user_factory(db_session: Session) -> Callable[..., User]:
+    """Create users in the test's session: `user_factory()` or `user_factory(email=...)`."""
+
+    def create(**overrides: Any) -> User:
+        return make_user(db_session, **overrides)
+
+    return create
 
 
 @pytest.fixture

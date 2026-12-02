@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote), the Dart `Money` type (T-012), and the user factory in T-007 (needs the `users` table from M1). Local PostgreSQL 18.7 is installed. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 has started on `feature/m1-accounts` with the `users` table (part of T-101). Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -57,7 +57,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-004 | Alembic setup with naming conventions | P0 | S | **Done** 2026-12-02. URL from settings, naming convention in `models/base.py`, files named `<rev-id>_<slug>.py`; no migrations yet |
 | T-005 | Problem+json error handlers, request ID middleware, redacting logger | P0 | S | **Done** 2026-12-02. `core/errors.py`, `core/logging.py` |
 | T-006 | `/api/v1` router + readiness endpoint | P0 | S | **Done** 2026-12-02. `GET /api/v1/health/ready`; `/health` unchanged |
-| T-007 | Test fixtures: test DB, transactional rollback per test, API client, user factory | P0 | M | **Done** 2026-12-02 except the user factory, which is added with the `users` table (T-101) |
+| T-007 | Test fixtures: test DB, transactional rollback per test, API client, user factory | P0 | M | **Done** 2026-12-02. The `user_factory` fixture was added with the `users` table on the M1 branch; it uses a placeholder password hash until T-102 |
 | T-008 | GitHub Actions CI (lint, type check, tests) | P1 | S | when a remote exists |
 | T-009 | Ruff + mypy configuration | P1 | S | **Done** 2026-12-02. ruff 0.17.6 and mypy 2.4.1 (strict, pydantic plugin) configured in `backend/pyproject.toml` |
 | T-010 | Flutter project init (Android + Windows) | P0 | S | **Done** 2026-11-30. Runs on the Android emulator; Windows build waits for the VS C++ workload |
@@ -69,7 +69,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 | ID | Item | Pri | Size |
 |---|---|---|---|
-| T-101 | users, refresh_tokens, profiles, notification_preferences tables | P0 | S |
+| T-101 | users, refresh_tokens, profiles, notification_preferences tables (**in progress**: `users` and migration 0001 done 2026-12-02) | P0 | S |
 | T-102 | Password hashing + policy + common-password list | P0 | S |
 | T-103 | Register / login / refresh / logout / logout-all endpoints | P0 | M |
 | T-104 | `get_current_user`, route protection test (all routes 401 without token) | P0 | S |

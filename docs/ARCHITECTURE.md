@@ -50,13 +50,13 @@ SpendScope/
 │   │   │   ├── deps.py          # new: get_current_user, pagination (get_db is in core/database.py)
 │   │   │   └── v1/              # health.py [M0]; later auth.py, users.py, transactions.py, ...
 │   │   ├── core/                # config.py, database.py, errors.py, logging.py [M0]; security.py [M1]
-│   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate
+│   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate (base.py [M0], user.py [M1])
 │   │   ├── schemas/             # Pydantic request/response models
 │   │   ├── services/            # business logic per feature
 │   │   ├── repositories/        # data access, always user-scoped
 │   │   ├── integrations/        # new: llm/, ocr/, email/, storage/
 │   │   ├── jobs/                # new: recurring.py, notifications.py, reports.py, __main__.py
-│   │   └── utils/               # money.py, dates.py, csv helpers
+│   │   └── utils/               # ids.py (UUIDv7) [M1]; later money.py, dates.py, csv helpers
 │   ├── alembic/                 # migrations [M0; no revisions yet]
 │   ├── tests/                   # pytest; database tests marked `integration`
 │   ├── pyproject.toml           # pytest, ruff and mypy configuration [M0]

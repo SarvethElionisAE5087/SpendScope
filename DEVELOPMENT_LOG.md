@@ -16,13 +16,13 @@
 
 - Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
-- M0 backend work: T-001 – T-007 (user factory deferred to M1) and T-009.
+- M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
+- M1 started on `feature/m1-accounts`: `users` table, migration `0001_users`, test user factory (not yet committed).
 
 ### Pending
 
-- Start the PostgreSQL Windows service once (`Start-Service postgresql-x64-18` as administrator, or reboot). It is registered and its permissions are fixed (see the 2026-12-02 PostgreSQL entry below).
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
-- M1 accounts (registration, login, onboarding).
+- Rest of M1: refresh_tokens, profiles and notification_preferences tables (T-101), password hashing (T-102), auth endpoints (T-103 – T-105), `/users/me` (T-106), default categories (T-107), Flutter auth screens and onboarding (T-108, T-109).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
@@ -30,7 +30,6 @@
 - The Windows target has never been built. Its responsive layout is covered only by widget tests at desktop window sizes.
 - Gradle cannot install the Android NDK automatically: `sdkmanager` in cmdline-tools 23.0 is a wrapper around the new Android CLI that splits Flutter's `ndk;<version>` argument at the semicolon. Install NDK versions through Android Studio's SDK Manager.
 - Memory is tight with 15.7 GB RAM: `android/gradle.properties` allows Gradle up to 8 GB (Flutter template default, unchanged). Running the emulator, Android Studio and Gradle together once exhausted memory. Run builds in the foreground and close Android Studio when not needed. An emulator started from Android Studio shuts down when Android Studio closes; `flutter emulators --launch Medium_Phone_API_37.0` starts it independently.
-- PostgreSQL is not running until the `postgresql-x64-18` service is started once (administrator) or the PC restarts; backend integration tests and the readiness check fail until then.
 - Python runtime dependencies are pinned, but their own dependencies are not locked yet (consider `pip-tools` before deployment).
 - Before any release: replace the default Flutter launcher icon, change the `com.example.spendscope_app` application ID, and update the product name in `windows/runner/Runner.rc`.
 - The light/dark theme choice is not saved between app launches (needs `core/storage`).
@@ -142,4 +141,17 @@ No application code, dependencies, system settings, credentials or Git history w
 - **T-006:** `app/api/v1/` router with `GET /api/v1/health/ready` (database check, 503 problem when unreachable); `GET /health` unchanged. `main.py` is now an app factory; interactive docs are off when `ENVIRONMENT=production`.
 - **T-007:** `tests/conftest.py` and `tests/support.py`. Migrations are applied once to `spendscope_test`, each test runs in a transaction that is always rolled back (commits become savepoints), and a `client` fixture is provided. Tests refuse any test URL that is not a separate `*_test` database. The user factory waits for the `users` table (T-101).
 - **T-009:** ruff (lint, including the bandit security rules, and formatting) and mypy (strict, with the pydantic plugin) are configured in `backend/pyproject.toml`.
+- **Commits:** `2f7300a` (decision approvals) and `9ef4937` (backend foundations and docs) on `feature/m0-backend-foundation`, fast-forwarded into `main`. The owner started the `postgresql-x64-18` service and confirmed it is running.
 - **Verification:** `pytest` passed (31 tests, 4 of them integration tests against `spendscope_test`). `ruff format --check` and `ruff check` report no issues. `mypy` (strict) reports no issues in 24 files. Against the development database, `GET /api/v1/health/ready` returned 200, and `alembic current` and `alembic check` succeeded.
+
+## 2026-12-02 – M1 start: users table (part of T-101) and user factory (T-007)
+
+Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed yet.
+
+- **IDs:** `app/utils/ids.py` generates UUIDv7 IDs (decision D-03). Python 3.12 has no `uuid.uuid7` (it arrives in 3.14), so the RFC 9562 layout is built directly: 48-bit millisecond timestamp, version and variant bits, 74 random bits. Time-ordered IDs keep index inserts fast and remain unguessable, but they reveal roughly when a row was created.
+- **Model base:** every `datetime` column maps to `TIMESTAMPTZ`. `TimestampMixin` adds `created_at` and `updated_at` (database default `now()`; `updated_at` also refreshed by the ORM on update), placed last in each table.
+- **`users` table** (`app/models/user.py`): exactly the columns in DATABASE.md §4.1, with a unique index `users_email_lower_uq` on `lower(email)`. Password hashing is not implemented yet (T-102).
+- **Migration `0001_users`:** autogenerated, reviewed by hand and applied to the development database. `alembic check` reports no drift. Migrations are now added per feature (DATABASE.md §7 updated).
+- **T-007 user factory:** `tests/factories.py` (`make_user`) and the `user_factory` fixture create valid users with unique emails inside the test's rolled-back session. They use a placeholder password hash that can never match a password, until T-102.
+- **Tests added:** UUIDv7 format, ordering and uniqueness; user defaults; database-set UTC timestamps; case-insensitive email uniqueness; NOT NULL columns; and a migration round trip (all downgrades, then all upgrades, inside a rolled-back transaction).
+- **Verification:** `pytest` passed (43 tests). `ruff format --check`, `ruff check` and `mypy --strict` (30 files) are clean, and `alembic check` reports no drift.
