@@ -329,16 +329,16 @@ The full record with reasons is in [DECISIONS.md](DECISIONS.md). Summary after t
 | D-05 | Token strategy | 15-min JWT access + rotating opaque refresh token stored hashed | Approved |
 | D-06 | Password hashing | Argon2id | Approved |
 | D-07 | Flutter state management | Riverpod | Approved |
-| D-08 | Background jobs | Separate `python -m app.jobs` process, PostgreSQL as the queue | Proposed |
+| D-08 | Background jobs | Separate `python -m app.jobs` process, PostgreSQL as the queue | Approved (2026-12-02) |
 | D-09 | OCR provider | Not selected; `OcrProvider` interface | Deferred |
 | D-10 | LLM provider | Not selected; `LlmClient` interface | Deferred |
 | D-11 | Email provider | Not selected; `EmailSender` interface + outbox | Deferred |
 | D-12 | Hosting | Not selected; environment-only configuration, `FileStore` interface | Deferred |
-| D-13 | Test database | Real PostgreSQL | Proposed |
-| D-14 | MVP scope | PRD §4A | Proposed |
+| D-13 | Test database | Real PostgreSQL | Approved (2026-12-02) |
+| D-14 | MVP scope | PRD §4A | Approved (2026-12-02) |
 | D-15 | Primary market | India; INR, en-IN, Asia/Kolkata defaults, configurable per user | Approved (2026-12-02) |
-| D-16 | PostgreSQL Row-Level Security | Not in MVP; revisit before public release | Proposed |
-| D-17 | Savings contributions | Separate `goal_contributions` table | Proposed |
+| D-16 | PostgreSQL Row-Level Security | Not in MVP; revisit before public release | Approved (2026-12-02) |
+| D-17 | Savings contributions | Separate `goal_contributions` table | Approved (2026-12-02) |
 | D-18 | Budget period | Calendar month for MVP; salary cycle later (F-57) | Approved |
 | D-19 | Budget uniqueness | One row per category per month + partial unique indexes | Approved direction |
 | D-20 | Income model | Optional, through income sources; nothing required at registration | Approved direction |

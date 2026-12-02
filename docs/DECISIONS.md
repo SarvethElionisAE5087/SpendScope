@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 0.2 |
+| Version | 0.3 |
 | Date | 2026-12-02 |
 | Source | Review of the six planning documents by the product owner on 2026-11-30 |
 | Related | [ARCHITECTURE.md §13](ARCHITECTURE.md#13-decisions-requiring-approval), [PRD.md](PRD.md), [DATABASE.md](DATABASE.md), [SECURITY.md](SECURITY.md), [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md) |
@@ -34,6 +34,11 @@ Changing an approved decision needs a new entry (or a dated update to the entry)
 | D-18 | Budget period | **Calendar-month budgets for the MVP**, using the user's local dates. Salary-cycle budgets (for example 25th to 24th) are a future enhancement (F-57). | Calendar months match bank statements and user expectations, and keep queries and tests simple. |
 | D-21 | Email verification and password reset | Built in Phase 2 with the email integration, and **required before public release**. Until then the MVP is a private or closed beta only. | Without them, users who forget a password lose access and email ownership is unproven; both are basic expectations for a public finance app. |
 | D-15 | Primary market (approved 2026-12-02) | **India** as the initial market. Defaults: currency **INR**, locale **en-IN**, time zone **Asia/Kolkata**. Currency, locale and time zone stay configurable per user. Default categories include India-relevant items (EMI/Loans, UPI as a payment method). Privacy baseline: India's Digital Personal Data Protection Act 2023. | Matches the team's location and first users; drives formatting, default categories and which privacy law to follow. |
+| D-08 | Background jobs (approved 2026-12-02) | Separate `python -m app.jobs` process using PostgreSQL tables as the queue (`FOR UPDATE SKIP LOCKED`). | No Redis or broker to run; same code and database. Alternative considered: Celery + Redis. |
+| D-13 | Test database (approved 2026-12-02) | Real PostgreSQL for backend integration tests (local database `spendscope_test`). | SQLite behaves differently for `NUMERIC`, constraints, partial indexes and time zones. Alternative considered: SQLite in memory. |
+| D-14 | MVP scope (approved 2026-12-02) | As in [PRD.md §4A](PRD.md#a-initial-mvp): recurring entries, OCR, PDF, email and AI follow in Phase 2. | Smallest product usable every day; Phase 2 builds on a stable core. Alternative considered: pull recurring transactions into the MVP. |
+| D-16 | PostgreSQL Row-Level Security (approved 2026-12-02) | Not in the MVP; rely on user-scoped repositories and composite same-owner foreign keys. Revisit before public release. | Adds complexity to every connection; the schema already supports adding it later. Alternative considered: enable RLS from day one. |
+| D-17 | Savings contributions (approved 2026-12-02) | Separate `goal_contributions` table in the MVP. | Saving does not distort spending analytics; accounts/transfers (F-42) come later. Alternative considered: model savings as transfers. |
 
 ## 2. Approved directions with recommended details
 
@@ -48,15 +53,7 @@ None at present. D-15 (primary market) was approved on 2026-12-02 and moved to �
 
 ## 4. Proposed, not yet explicitly approved
 
-These were in the original draft and were not covered by the review. They remain the recommendation and will be used unless changed.
-
-| ID | Decision | Recommendation | Reason | Alternatives |
-|---|---|---|---|---|
-| D-08 | Background jobs | Separate `python -m app.jobs` process using PostgreSQL tables as the queue (`FOR UPDATE SKIP LOCKED`). | No Redis or broker to run; same code and database. | Celery + Redis |
-| D-13 | Test database | Real PostgreSQL for backend integration tests. | SQLite behaves differently for `NUMERIC`, constraints, partial indexes and time zones. | SQLite in memory |
-| D-14 | MVP scope | As in [PRD.md §4A](PRD.md#a-initial-mvp): recurring entries, OCR, PDF, email and AI follow in Phase 2. | Smallest product usable every day; Phase 2 builds on a stable core. | Pull recurring transactions into the MVP |
-| D-16 | PostgreSQL Row-Level Security | Not in the MVP; rely on user-scoped repositories and composite same-owner foreign keys. Revisit before public release. | Adds complexity to every connection; the schema already supports adding it later. | Enable RLS from day one |
-| D-17 | Savings contributions | Separate `goal_contributions` table in the MVP. | Saving does not distort spending analytics; accounts/transfers (F-42) come later. | Model savings as transfers |
+None at present. D-08, D-13, D-14, D-16 and D-17 were approved on 2026-12-02 and moved to §1.
 
 ## 5. Deferred decisions
 
@@ -69,16 +66,15 @@ No external provider is selected yet. Code must go through provider-independent 
 | D-11 | Email provider | `EmailSender.send(message)` behind the `email_outbox` table | `ConsoleEmailSender` (logs to console) | Start of M5 (email) |
 | D-12 | Hosting | Configuration only through environment variables; storage through a `FileStore` interface (local disk in development) | Local Uvicorn and local PostgreSQL | Before M4 release work |
 
-Criteria to use when these are decided: data-processing terms (no training on customer data, data location, retention), cost per user, accuracy for Indian receipts and formats (if India is confirmed), and how easy it is to swap the provider later.
+Criteria to use when these are decided: data-processing terms (no training on customer data, data location, retention), cost per user, accuracy for Indian receipts and formats (India is the primary market, D-15), and how easy it is to swap the provider later.
 
 ## 6. Outstanding questions
 
-1. Approve or change the proposed decisions in §4 (D-08, D-13, D-14, D-16, D-17).
-2. Once an AI provider is chosen: is sending aggregated, minimised financial data to that provider acceptable, and what retention is acceptable?
-3. Once an OCR provider is chosen: is sending receipt images to a third party acceptable, or must OCR stay on our own server?
-4. Should unverified accounts expire after a period once email verification ships (D-21)?
-5. Should budgets support rollover of unspent amounts, and is salary-cycle budgeting (F-57) wanted soon after the MVP?
-6. Hosting region and whether data must stay in India (India is the primary market, D-15; depends on the hosting choice).
+1. Once an AI provider is chosen: is sending aggregated, minimised financial data to that provider acceptable, and what retention is acceptable?
+2. Once an OCR provider is chosen: is sending receipt images to a third party acceptable, or must OCR stay on our own server?
+3. Should unverified accounts expire after a period once email verification ships (D-21)?
+4. Should budgets support rollover of unspent amounts, and is salary-cycle budgeting (F-57) wanted soon after the MVP?
+5. Hosting region and whether data must stay in India (India is the primary market, D-15; depends on the hosting choice).
 
 ## 7. Change history
 
@@ -86,3 +82,4 @@ Criteria to use when these are decided: data-processing terms (no training on cu
 |---|---|
 | 2026-11-30 | Created from the product owner's review. Approved D-01 – D-07, D-18, D-21, D-22, D-23. Set directions for D-19 and D-20. Deferred D-09 – D-12. India proposed for D-15. |
 | 2026-12-02 | Product owner approved D-15: India as the primary market with the proposed defaults (INR, en-IN, Asia/Kolkata, India-relevant default categories, DPDP Act 2023 privacy baseline). |
+| 2026-12-02 | Product owner approved the previously proposed D-08, D-13, D-14, D-16 and D-17 unchanged. |
