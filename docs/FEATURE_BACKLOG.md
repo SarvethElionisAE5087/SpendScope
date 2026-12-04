@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is in progress on `feature/m2-tracking`: T-201 – T-204 done; T-205 (two-user isolation tests for every endpoint) next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is in progress on `feature/m2-tracking`: the M2 backend is done (T-201 – T-205); the Flutter screens (T-206 – T-208) are next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -88,7 +88,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-202 | Income sources CRUD (**done** 2026-12-02: migration `0005_income_sources`; see API_DOCUMENTATION.md §3.5b) | P0 | S |
 | T-203 | Transactions model, composite FKs, indexes (**done** 2026-12-04: migration `0006_transactions`; see DATABASE.md §4.7) | P0 | S |
 | T-204 | Transactions CRUD, filters, cursor pagination, idempotency key (**done** 2026-12-04; see API_DOCUMENTATION.md §3.6–3.7; CSV export stays with T-401) | P0 | M |
-| T-205 | Two-user isolation tests for every endpoint | P0 | S |
+| T-205 | Two-user isolation tests for every endpoint (**done** 2026-12-04: `tests/test_isolation.py`, self-checking against the app's routes; see SECURITY.md §4) | P0 | S |
 | T-206 | Flutter: transaction list (grouped by day), filters, search | P0 | M |
 | T-207 | Flutter: quick-add form (Android FAB, Windows Ctrl+N), edit, delete with undo | P0 | M |
 | T-208 | Flutter: category and income source management | P1 | S |

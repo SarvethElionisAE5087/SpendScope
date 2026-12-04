@@ -116,6 +116,8 @@ Both are built in Phase 2 together with the email integration, but **both are re
 
 Responses for another user's IDs are `404 Not Found`, identical to non-existent IDs.
 
+Implemented (T-205, `backend/tests/test_isolation.py`): a second user tries the first user's IDs in every path, request body and query filter that takes an ID. Paths answer `404` with the same body as a random ID; body references answer the same `422` field error as an unknown ID; filters return the same empty page. Nothing either user can read changes. The test lists those routes and fields from the application itself, so a new endpoint or field that takes an ID fails the suite until it has an isolation case. Breaking the user filter in the category or transaction repository on purpose made the matching cases fail (checked 2026-12-04).
+
 ## 5. Secure token storage (Flutter)
 
 - **Refresh token:** `flutter_secure_storage` 11.2.0 (implemented in T-108: `core/storage/token_store.dart`).

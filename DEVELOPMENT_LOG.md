@@ -18,13 +18,13 @@
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
-- M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), and T-204 transactions API (not yet committed).
+- M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), and T-205 isolation tests (not yet committed). The M2 backend is complete.
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
 - Write the terms of use and privacy notice (backlog **T-409**, M4). Registration records consent to version `draft-2026-12`, so the documents must exist, and the version must name them, before anyone outside the team signs up (DPDP Act).
-- Rest of M2: T-205 (isolation tests for every endpoint) and the Flutter screens (T-206 – T-208). Before verifying them on Windows, remind the owner about Visual Studio Build Tools (postponed on 2026-12-04).
+- Rest of M2: the Flutter screens (T-206 – T-208). Before verifying them on Windows, remind the owner about Visual Studio Build Tools (postponed on 2026-12-04).
 - Onboarding steps for income sources (the T-202 endpoints exist; the Flutter step can come with T-208) and a first budget (T-301).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
@@ -329,3 +329,15 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Filters:** a category filter includes its sub-categories; text search escapes `%` and `_`.
 - **Tests:** `tests/test_transactions_api.py` (50): create, currency from the profile, every validation rule, type/category/source fit, archived and deleted references, other users' references, idempotency (retry, conflict, deleted, per user, malformed keys), get, order and totals, pages without gaps or repeats, every filter, invalid parameters, partial updates, type changes, editing in an archived category, delete (and the category becoming deletable), two-user isolation.
 - **Verification:** `pytest` 388 passed; `ruff`, `mypy --strict` (81 files) and `alembic check` clean.
+
+## 2026-12-04 – T-205 two-user isolation tests
+
+- T-204 committed as `33ee4d0`.
+- `tests/test_isolation.py` (19 tests). Ravi, signed in as himself, uses Asha's IDs:
+  - **In every path:** 404, with a body identical to a random ID's.
+  - **In every request body:** the same 422 field error as an unknown ID, and nothing created.
+  - **In every query filter:** the same empty page and zero totals.
+- **Snapshots:** everything Asha can read (account, profile, categories, income sources, transactions) is identical before and after each attempt. Ravi changing his own account, profile, onboarding and sessions leaves Asha untouched.
+- **Self-checking:** the covered routes and fields are compared with the ones the app exposes (`iter_route_contexts`, path parameters, `*_id` body fields and query parameters). A new endpoint or field that takes an ID fails the suite until it gets a case.
+- **Proof the tests bite:** removing the user condition from `category_repository.get` made 5 cases fail, and from `transaction_repository.get` 3 cases; both files were restored.
+- **Verification:** `pytest` 407 passed; `ruff`, `mypy --strict` (82 files) and `alembic check` clean.
