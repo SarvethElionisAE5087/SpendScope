@@ -6,7 +6,7 @@
 | Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
 | Date | 2026-12-02 |
 | Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
-| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` (not the CSV export); the error format below and the `X-Request-ID` response header apply to every endpoint |
+| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` (not the CSV export) `/budgets`, `/goals` and `/analytics` (dashboard, spending by category, trend); the error format below and the `X-Request-ID` response header apply to every endpoint |
 
 ## 1. Conventions
 
@@ -136,32 +136,32 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| GET | `/budgets?month=2026-11` | M | Budgets with computed status for the month |
-| POST | `/budgets` | M | Create |
-| GET | `/budgets/{id}?month=2026-11` | M | Get with status |
-| PATCH | `/budgets/{id}` | M | Update amount, thresholds or `repeats_monthly` for that month only |
-| DELETE | `/budgets/{id}` | M | Soft delete |
+| GET | `/budgets?month=2026-11` | done | Budgets with computed status for the month |
+| POST | `/budgets` | done | Create |
+| GET | `/budgets/{id}` | done | Get with status |
+| PATCH | `/budgets/{id}` | done | Update amount, thresholds or `repeats_monthly` for that month only |
+| DELETE | `/budgets/{id}` | done | Soft delete |
 
 ### Savings goals
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| GET | `/goals` | M | List with progress |
-| POST | `/goals` | M | Create |
-| GET | `/goals/{id}` | M | Get with progress |
-| PATCH | `/goals/{id}` | M | Update / pause / cancel |
-| DELETE | `/goals/{id}` | M | Soft delete |
-| GET | `/goals/{id}/contributions` | M | List contributions |
-| POST | `/goals/{id}/contributions` | M | Add contribution (negative = withdrawal) |
-| DELETE | `/goals/{id}/contributions/{contribution_id}` | M | Remove |
+| GET | `/goals` | done | List with progress |
+| POST | `/goals` | done | Create |
+| GET | `/goals/{id}` | done | Get with progress |
+| PATCH | `/goals/{id}` | done | Update / pause / cancel |
+| DELETE | `/goals/{id}` | done | Soft delete |
+| GET | `/goals/{id}/contributions` | done | List contributions |
+| POST | `/goals/{id}/contributions` | done | Add contribution (negative = withdrawal) |
+| DELETE | `/goals/{id}/contributions/{contribution_id}` | done | Remove |
 
 ### Analytics and reports
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| GET | `/analytics/dashboard?month=2026-11` | M | Totals, by category, budgets, goals, recent transactions |
-| GET | `/analytics/spending-by-category?from=&to=` | M | Category totals and percentages |
-| GET | `/analytics/trend?months=6` | M | Income vs expense per month |
+| GET | `/analytics/dashboard?month=2026-11` | done | Totals, by category, budgets, goals, recent transactions |
+| GET | `/analytics/spending-by-category?from=&to=` | done | Category totals and percentages |
+| GET | `/analytics/trend?months=6` | done | Income vs expense per month |
 | GET | `/reports/monthly/2026-11` | M | Monthly summary JSON |
 | POST | `/reports/monthly/2026-11/pdf` | 2 | Generate PDF (sync small, `202` + job for large) |
 | GET | `/reports/exports/{id}` | 2 | Export status + short-lived download URL |
@@ -405,7 +405,7 @@ POST /api/v1/categories
 - `name`: 1–60 characters, trimmed, no control characters, unique per kind ignoring case (`409 duplicate_category`). `color`: `#RRGGBB`, stored in upper case. `icon`: a Material icon name such as `restaurant`. A new category goes last in its kind.
 - `parent_id` (optional) makes a sub-category. The parent must be one of the user's live, unarchived, top-level categories of the same kind; otherwise `422` with an error on `parent_id`. There is one level of sub-categories (D-25), so totals never count a category twice.
 - `PATCH /api/v1/categories/{id}` changes `name`, `icon`, `color`, `is_archived` or `sort_order`; `null` clears the icon or colour. The kind and parent cannot change, because transactions and budgets rely on them. Default categories (`is_default`) can be edited like any other (D-04).
-- `DELETE /api/v1/categories/{id}` returns `204` and soft-deletes the category, freeing its name. A category still in use returns `409 category_in_use` with a suggestion to archive it. "In use" means it has live sub-categories or transactions; budgets join the check with T-301. The user chooses whether to archive; nothing is archived automatically (D-24, PRD FR-05).
+- `DELETE /api/v1/categories/{id}` returns `204` and soft-deletes the category, freeing its name. A category still in use returns `409 category_in_use` with a suggestion to archive it. "In use" means it has live sub-categories, transactions or budgets. The user chooses whether to archive; nothing is archived automatically (D-24, PRD FR-05).
 - Another user's category ID returns `404 not_found`, like a missing one.
 
 ### 3.5b Income sources
@@ -538,6 +538,15 @@ GET /api/v1/budgets?month=2026-11
 
 `status`: `ok` (< first threshold), `warning`, `exceeded`.
 
+Implemented (T-301):
+
+- `category_id` must be one of the user's live, unarchived, **top-level expense** categories; its budget includes its sub-categories (D-25), so nothing is counted twice. Otherwise `422` on `category_id`. Omit it for the overall budget, which covers every expense in the month.
+- `month` is `YYYY-MM` (2000-01 to 2100-12). `GET /budgets` without `month` uses this month in the profile's time zone. `alert_thresholds`: 1–5 different percentages from 1 to 100, returned sorted (default `[80, 100]`).
+- `spent` is computed from the month's live expense transactions and never stored; `remaining` is negative when exceeded; `percent_used` has 2 decimals. Status: `ok` below the first threshold, `warning` from it, `exceeded` once spent is above the limit.
+- Repeating budgets (`repeats_monthly`, default true) are copied into a month the first time it is read. The latest earlier row decides, deleted rows included, so a deleted or non-repeating month ends the series, and a month the user deleted is not filled in again.
+- `PATCH /budgets/{id}` changes `amount`, `repeats_monthly` or `alert_thresholds` for that month only; the month and category are fixed. `DELETE` soft-deletes (`204`); the same budget can then be created again. `GET /budgets/{id}` needs no `month` (the ID is one month's row). Another user's ID returns `404`.
+- A category with a live budget cannot be deleted (`409 category_in_use`, D-24).
+
 ### 3.9 Savings goal contribution
 
 ```http
@@ -554,6 +563,8 @@ POST /api/v1/goals/0193a1e0-4444-7abc-8def-001122334488/contributions
   "goal_progress": { "saved": "32500.00", "target": "100000.00", "percent": "32.50", "status": "active" }
 }
 ```
+
+Implemented (T-302): goals use the profile's base currency. A contribution may be negative (a withdrawal) but never zero, at most 2 decimals, dated no later than tomorrow (UTC). A withdrawal, or removing a deposit, cannot take the saved total below zero (`422`). Reaching the target sets `achieved` with `achieved_at`; dropping below it again, or raising the target, sets `active`. `PATCH` can set `status` to `active`, `paused` or `cancelled` (`achieved` is set only by the server); a cancelled goal takes no contributions. Goals list active first, then achieved, paused and cancelled. The goal row is locked while a contribution is added, so simultaneous withdrawals cannot overdraw it. Contributions are not transactions, so saving is not spending (D-17).
 
 ### 3.10 Dashboard
 
@@ -578,6 +589,13 @@ GET /api/v1/analytics/dashboard?month=2026-11
   "recent_transactions": [ { "id": "…", "amount": "450.00", "type": "expense", "merchant": "Fresh Mart", "occurred_on": "2026-11-29" } ]
 }
 ```
+
+Implemented (T-303):
+
+- `GET /analytics/dashboard?month=` (default: this month in the profile's time zone): totals for the month; `savings_rate_percent` is net as a share of income, or `null` without income. `by_category` rolls sub-categories into their main category (D-25), largest first, with each category's share of spending; it also returns `icon` and `color`. `budgets` counts the month's budgets, the overall one included, by status. `goals` lists active and achieved goals with `saved`, `target`, `percent` and `status`. `recent_transactions` holds the 5 latest of any month, with `category_name`.
+- `GET /analytics/spending-by-category?from=&to=`: inclusive dates, defaulting to the current month; returns `from`, `to`, `currency`, `total` and `items`.
+- `GET /analytics/trend?months=6` (1–24): one entry per month, oldest first, ending with the current month; months without activity are zero.
+- Every figure is computed on read from the user's own live data. A start after the end, or a month count outside 1–24, returns `422`.
 
 ### 3.11 CSV export
 

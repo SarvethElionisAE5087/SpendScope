@@ -13,13 +13,18 @@ abstract final class AppRoutes {
   static const String onboarding = '/onboarding';
 
   /// Every signed-in screen after onboarding lives under this prefix; `/home`
-  /// itself shows the transactions.
+  /// itself shows the dashboard.
   static const String home = '/home';
+  static const String dashboard = '/home/dashboard';
   static const String transactions = '/home/transactions';
   static const String newTransaction = '/home/transactions/new';
   static const String categories = '/home/categories';
   static const String incomeSources = '/home/income-sources';
   static const String changePassword = '/home/change-password';
+  static const String budgets = '/home/budgets';
+  static const String goals = '/home/goals';
+  static const String more = '/home/more';
 
   static String transaction(String id) => '/home/transactions/$id';
+  static String goal(String id) => '/home/goals/$id';
 }

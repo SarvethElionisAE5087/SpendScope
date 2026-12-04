@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is complete (T-201 – T-208, plus T-012), verified on the Android emulator and the Windows desktop app, and merged into `main`. M3 is next, starting with T-301 (monthly budgets) on `feature/m3-budgets`. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is complete (T-201 – T-208, plus T-012), verified on the Android emulator and the Windows desktop app, and merged into `main`. M3 is in progress on `feature/m3-budgets`: the M3 backend (T-301 – T-303) and the Flutter dashboard and budgets/goals screens (T-305, T-306) are done; device verification on Android and Windows is next, then T-304 (P1). Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -97,12 +97,12 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 | ID | Item | Pri | Size |
 |---|---|---|---|
-| T-301 | Calendar-month budgets: one row per category per month, partial unique indexes, repeat-monthly carry-forward with `ON CONFLICT DO NOTHING`, computed status, concurrency test for duplicate creation | P0 | M |
-| T-302 | Savings goals + contributions | P0 | M |
-| T-303 | Analytics: dashboard, by category, 6-month trend | P0 | M |
+| T-301 | Calendar-month budgets: one row per category per month, partial unique indexes, repeat-monthly carry-forward with `ON CONFLICT DO NOTHING`, computed status, concurrency test for duplicate creation (**done** 2026-12-04, backend: migration `0007_budgets`; see API_DOCUMENTATION.md §3.8. The Flutter screen is T-306) | P0 | M |
+| T-302 | Savings goals + contributions (**done** 2026-12-04: migration `0008_savings_goals`; see API_DOCUMENTATION.md §3.9) | P0 | M |
+| T-303 | Analytics: dashboard, by category, 6-month trend (**done** 2026-12-04; see API_DOCUMENTATION.md §3.10) | P0 | M |
 | T-304 | Monthly summary endpoint | P1 | S |
-| T-305 | Flutter: dashboard with charts (fl_chart) | P0 | M |
-| T-306 | Flutter: budgets and goals screens | P0 | M |
+| T-305 | Flutter: dashboard with charts (fl_chart) (**done** 2026-12-04: the first screen after sign-in, per PRD §6 step 8) | P0 | M |
+| T-306 | Flutter: budgets and goals screens (**done** 2026-12-04, with goal detail: add, withdraw and remove entries) | P0 | M |
 
 ### M4 – MVP hardening and release (F-12 – F-14)
 

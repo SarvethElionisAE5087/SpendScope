@@ -53,6 +53,7 @@ Future<FakeBackend> openForm(WidgetTester tester, {bool edit = false}) async {
     tokenStore: session.store,
   );
   if (edit) {
+    await openSection(tester, 'Transactions');
     await tapAndSettle(tester, find.text('Fresh Mart'));
   } else {
     await tapAndSettle(tester, find.byTooltip('Add transaction'));
@@ -92,8 +93,13 @@ void main() {
         post.headers['Idempotency-Key'],
         matches(RegExp(r'^[0-9a-f]{32}$')),
       );
-      expect(homeScreen(), findsOneWidget);
+      expect(transactionsScreen(), findsOneWidget);
       expect(find.text('Expense added'), findsOneWidget);
+      // The SnackBar lifts the + button instead of covering it (phones).
+      expect(
+        tester.getRect(find.byType(FloatingActionButton)).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(SnackBar)).top),
+      );
       expect(
         backend.requestsTo('GET', 'transactions').length,
         greaterThan(listLoads),
@@ -213,7 +219,7 @@ void main() {
 
     await tapAndSettle(tester, find.byTooltip('Delete'));
     expect(backend.requestsTo('DELETE', 'transactions/t1'), hasLength(1));
-    expect(homeScreen(), findsOneWidget);
+    expect(transactionsScreen(), findsOneWidget);
     expect(find.text('Transaction deleted'), findsOneWidget);
 
     await tapAndSettle(tester, find.text('Undo'));

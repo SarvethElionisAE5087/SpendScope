@@ -34,6 +34,7 @@ Future<FakeBackend> openHome(
     size: size,
     platformBrightness: brightness,
   );
+  await openSection(tester, 'Transactions');
   return session.backend;
 }
 
@@ -139,6 +140,7 @@ void main() {
       backend: session.backend,
       tokenStore: session.store,
     );
+    await openSection(tester, 'Transactions');
 
     expect(find.text('Newer shop'), findsOneWidget);
     expect(find.text('Older shop'), findsOneWidget);
@@ -184,14 +186,30 @@ void main() {
       matching: find.text(label),
     );
 
-    await tapAndSettle(tester, tab('Categories'));
-    expect(find.widgetWithText(AppBar, 'Categories'), findsOneWidget);
+    await tapAndSettle(tester, tab('Home'));
+    expect(homeScreen(), findsOneWidget);
 
-    await tapAndSettle(tester, tab('Income'));
+    await tapAndSettle(tester, tab('Budgets'));
+    expect(find.widgetWithText(AppBar, 'Budgets'), findsOneWidget);
+
+    await tapAndSettle(tester, tab('Goals'));
+    expect(find.widgetWithText(AppBar, 'Savings goals'), findsOneWidget);
+
+    await tapAndSettle(tester, tab('More'));
+    await tapAndSettle(tester, find.widgetWithText(ListTile, 'Categories'));
+    expect(find.widgetWithText(AppBar, 'Categories'), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      4,
+      reason: 'Categories belongs to More',
+    );
+
+    await tapAndSettle(tester, tab('More'));
+    await tapAndSettle(tester, find.widgetWithText(ListTile, 'Income sources'));
     expect(find.widgetWithText(AppBar, 'Income sources'), findsOneWidget);
 
     await tapAndSettle(tester, tab('Transactions'));
-    expect(homeScreen(), findsOneWidget);
+    expect(transactionsScreen(), findsOneWidget);
   });
 
   for (final brightness in Brightness.values) {

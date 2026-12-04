@@ -1,0 +1,292 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:spendscope_app/app/routes.dart';
+import 'package:spendscope_app/core/formatting/dates.dart';
+import 'package:spendscope_app/core/layout/app_layout.dart';
+import 'package:spendscope_app/core/money/money.dart';
+import 'package:spendscope_app/core/network/api_exception.dart';
+import 'package:spendscope_app/core/widgets/error_banner.dart';
+import 'package:spendscope_app/core/widgets/status_progress.dart';
+import 'package:spendscope_app/features/auth/presentation/widgets/account_menu_button.dart';
+import 'package:spendscope_app/features/goals/data/goals_api.dart';
+import 'package:spendscope_app/features/profile/presentation/current_profile.dart';
+
+/// Savings goals with progress (T-306). Tap a goal to add or withdraw money.
+class GoalsScreen extends ConsumerWidget {
+  const GoalsScreen({super.key});
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => const GoalDialog(),
+    );
+    if (saved ?? false) {
+      ref.invalidate(goalsProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wide = MediaQuery.sizeOf(context).width >= AppLayout.compactMaxWidth;
+    final goals = ref.watch(goalsProvider);
+    final locale = ref.watch(currentProfileProvider).value?.locale ?? 'en-IN';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Savings goals'),
+        actions: [
+          if (wide)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton.icon(
+                onPressed: () => _add(context, ref),
+                icon: const Icon(Icons.add),
+                label: const Text('Add goal'),
+              ),
+            ),
+          const AccountMenuButton(),
+        ],
+      ),
+      floatingActionButton: wide
+          ? null
+          : FloatingActionButton(
+              tooltip: 'Add goal',
+              onPressed: () => _add(context, ref),
+              child: const Icon(Icons.add),
+            ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: switch (goals) {
+            AsyncData(:final value) when value.isEmpty => const Padding(
+              padding: EdgeInsets.all(32),
+              child: Text(
+                'No savings goals yet. Add one, such as an emergency fund, and '
+                'track how close you are.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+            AsyncData(:final value) => ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+              children: [
+                for (final goal in value)
+                  _GoalCard(
+                    goal: goal,
+                    locale: locale,
+                    onTap: () => context.go(AppRoutes.goal(goal.id)),
+                  ),
+              ],
+            ),
+            AsyncError(:final error) => Padding(
+              padding: const EdgeInsets.all(16),
+              child: ErrorBanner(
+                message: error is ApiException
+                    ? error.message
+                    : 'Goals could not be loaded.',
+              ),
+            ),
+            _ => const Center(child: CircularProgressIndicator()),
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _GoalCard extends StatelessWidget {
+  const _GoalCard({
+    required this.goal,
+    required this.locale,
+    required this.onTap,
+  });
+
+  final Goal goal;
+  final String locale;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    String money(String amount) =>
+        Money.fromApi(amount, goal.currency).format(locale: locale);
+    final by = goal.targetDate == null
+        ? ''
+        : ' · by ${Dates.short(goal.targetDate!)}';
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(goal.name, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text('${money(goal.saved)} of ${money(goal.targetAmount)}$by'),
+              const SizedBox(height: 8),
+              StatusProgress(percent: goal.percent, status: goal.status),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Add a goal, or edit one's name, target and date.
+class GoalDialog extends ConsumerStatefulWidget {
+  const GoalDialog({super.key, this.goal});
+
+  final Goal? goal;
+
+  @override
+  ConsumerState<GoalDialog> createState() => _GoalDialogState();
+}
+
+class _GoalDialogState extends ConsumerState<GoalDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.goal?.name);
+  late final _target = TextEditingController(text: widget.goal?.targetAmount);
+  late DateTime? _date = widget.goal?.targetDate;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _target.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final today = Dates.today();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date ?? today.add(const Duration(days: 365)),
+      firstDate: today,
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      setState(() => _date = picked);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_busy || !_formKey.currentState!.validate()) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final fields = <String, Object?>{
+      'name': _name.text.trim(),
+      'target_amount': MoneyInput.tryParse(_target.text)!.toStringAsFixed(2),
+      'target_date': _date == null ? null : Dates.toApi(_date!),
+    };
+    final api = ref.read(goalsApiProvider);
+    try {
+      final existing = widget.goal;
+      if (existing == null) {
+        fields.removeWhere((_, value) => value == null);
+        await api.create(fields);
+      } else {
+        await api.update(existing.id, fields);
+      }
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = error.fieldErrors.values.firstOrNull ?? error.message;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currency =
+        ref.watch(currentProfileProvider).value?.baseCurrency ?? 'INR';
+    return AlertDialog(
+      title: Text(widget.goal == null ? 'New savings goal' : 'Edit goal'),
+      content: SizedBox(
+        width: AppLayout.panelMaxWidth,
+        child: Form(
+          key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                controller: _name,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                validator: (value) {
+                  final name = (value ?? '').trim();
+                  if (name.isEmpty) {
+                    return 'Enter a name, like "Emergency fund".';
+                  }
+                  return name.length > 100
+                      ? 'Use at most 100 characters.'
+                      : null;
+                },
+                decoration: const InputDecoration(labelText: 'Name'),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _target,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: MoneyInput.validate,
+                decoration: InputDecoration(
+                  labelText: 'Target amount',
+                  prefixText: MoneyFormat.symbol(currency),
+                ),
+              ),
+              const SizedBox(height: 16),
+              InkWell(
+                onTap: _pickDate,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'Target date (optional)',
+                    suffixIcon: _date == null
+                        ? const Icon(Icons.calendar_today_outlined)
+                        : IconButton(
+                            tooltip: 'Clear the date',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() => _date = null),
+                          ),
+                  ),
+                  child: Text(_date == null ? 'None' : Dates.short(_date!)),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 16),
+                ErrorBanner(message: _error!),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}

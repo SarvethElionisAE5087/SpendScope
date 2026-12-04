@@ -205,7 +205,7 @@ Implemented in M1 (T-107, migration `0004_categories`), earlier than the other M
 - Constraints: `categories_user_id_id_uq` (target of same-owner foreign keys), `categories_user_id_parent_id_fk` (a parent must belong to the same user), `categories_user_id_kind_name_uq` (the partial, case-insensitive unique name index), `categories_kind_ck`, `categories_color_ck` (`#RRGGBB` in upper case, one spelling per colour) and `categories_not_own_parent_ck`.
 - The defaults are created in the same transaction as the account, with `is_default = true` and `sort_order` following the list above (0 = first, separately per kind). Their Material icon names and colours are defined in `backend/app/services/category_service.py`; a test checks that its names match this list.
 - Accounts created before migration 0004 get no categories (there were none). The database does not check that a sub-category has the same kind as its parent; the categories service does (T-201).
-- API rules (T-201, `backend/app/services/category_service.py`): a parent must be one of the user's live, unarchived, top-level categories of the same kind, so there is one level of sub-categories (D-25). The kind and parent cannot change after creation. A category with live sub-categories or transactions cannot be deleted (`409 category_in_use`, D-24); budgets join that check with T-301.
+- API rules (T-201, `backend/app/services/category_service.py`): a parent must be one of the user's live, unarchived, top-level categories of the same kind, so there is one level of sub-categories (D-25). The kind and parent cannot change after creation. A category with live sub-categories, transactions or budgets cannot be deleted (`409 category_in_use`, D-24).
 
 ### 4.7 transactions
 
@@ -273,6 +273,8 @@ Why this replaces the earlier design: the previous draft used `starts_on`/`ends_
 
 Alternatives considered: keeping date ranges with an `EXCLUDE USING gist (... daterange(...) WITH &&)` constraint. It is correct but needs the `btree_gist` extension and is harder to reason about, so it is not recommended for monthly budgets.
 
+Implemented in migration `0007_budgets` (T-301, `backend/app/models/budget.py`): the indexes follow the project naming convention (`budgets_user_id_category_id_month_uq`, `budgets_user_id_month_uq`) plus `budgets_user_id_month_idx` for reading a month; CHECKs `budgets_month_first_day_ck`, `budgets_amount_ck` and `budgets_alert_thresholds_ck` (1–5 values). There is no `UNIQUE (user_id, id)`, because nothing references budgets yet. Carry-forward looks at the latest earlier row per series, deleted rows included, and skips a month that already has any row for the series, so deleting a month (or its predecessor) ends the series. A test with two database connections in two threads shows the unique index lets exactly one of two simultaneous creates succeed.
+
 Budget "spent" is **computed**, never stored: `SUM(amount)` of non-deleted expense transactions in the category (and its sub-categories) where `occurred_on` falls in the month. Rollover of unspent amounts is a future option.
 
 ### 4.9 savings_goals
@@ -301,6 +303,8 @@ Budget "spent" is **computed**, never stored: `SUM(amount)` of non-deleted expen
 | contributed_on | date | no | |
 | note | varchar(200) | yes | |
 | deleted_at | timestamptz | yes | |
+
+Implemented in migration `0008_savings_goals` (T-302): `savings_goals_user_id_id_uq`, CHECKs on `target_amount`, `status` and `color`; `goal_contributions_user_id_goal_id_fk` (same owner), `goal_contributions_amount_ck` (`<> 0`) and a partial index on `(user_id, goal_id, contributed_on)`.
 
 Goal progress = `SUM(amount)` of non-deleted contributions. Contributions are separate from transactions in MVP so saving does not distort spending analytics; linking them to accounts comes with F-42.
 

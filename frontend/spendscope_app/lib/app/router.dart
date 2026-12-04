@@ -3,13 +3,18 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:spendscope_app/app/home_shell.dart';
+import 'package:spendscope_app/app/more_screen.dart';
 import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/features/auth/presentation/change_password_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/login_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/registration_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/session_controller.dart';
 import 'package:spendscope_app/features/auth/presentation/startup_screen.dart';
+import 'package:spendscope_app/features/budgets/presentation/budgets_screen.dart';
 import 'package:spendscope_app/features/categories/presentation/categories_screen.dart';
+import 'package:spendscope_app/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:spendscope_app/features/goals/presentation/goal_detail_screen.dart';
+import 'package:spendscope_app/features/goals/presentation/goals_screen.dart';
 import 'package:spendscope_app/features/income_sources/presentation/income_sources_screen.dart';
 import 'package:spendscope_app/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:spendscope_app/features/transactions/presentation/transaction_form_screen.dart';
@@ -34,10 +39,10 @@ String? redirectFor(SessionState session, String location) {
     case SignedIn(:final user) when !user.onboardingCompleted:
       return location == AppRoutes.onboarding ? null : AppRoutes.onboarding;
     case SignedIn():
-      // Everything under /home; /home itself shows the transactions.
+      // Everything under /home; /home itself shows the dashboard.
       return location.startsWith('${AppRoutes.home}/')
           ? null
-          : AppRoutes.transactions;
+          : AppRoutes.dashboard;
   }
 }
 
@@ -91,14 +96,35 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             TransactionFormScreen(transactionId: state.pathParameters['id']),
       ),
+      GoRoute(
+        path: '${AppRoutes.goals}/:id',
+        builder: (context, state) =>
+            GoalDetailScreen(goalId: state.pathParameters['id']!),
+      ),
       // The sections, with bottom navigation or a navigation rail.
       ShellRoute(
         builder: (context, state, child) =>
             HomeShell(location: state.matchedLocation, child: child),
         routes: [
           GoRoute(
+            path: AppRoutes.dashboard,
+            builder: (context, state) => const DashboardScreen(),
+          ),
+          GoRoute(
             path: AppRoutes.transactions,
             builder: (context, state) => const TransactionsScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.budgets,
+            builder: (context, state) => const BudgetsScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.goals,
+            builder: (context, state) => const GoalsScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.more,
+            builder: (context, state) => const MoreScreen(),
           ),
           GoRoute(
             path: AppRoutes.categories,

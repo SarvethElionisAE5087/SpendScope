@@ -133,12 +133,73 @@ Map<String, dynamic> pageJson(
   'totals': {'income': income, 'expense': expense},
 };
 
+/// `GET /analytics/dashboard` for December 2026.
+Map<String, dynamic> dashboardJson({
+  String income = '0.00',
+  String expense = '0.00',
+  String? savingsRate,
+  List<Map<String, dynamic>> byCategory = const [],
+  Map<String, int> budgets = const {'on_track': 0, 'warning': 0, 'exceeded': 0},
+  List<Map<String, dynamic>> goals = const [],
+  List<Map<String, dynamic>> recent = const [],
+}) => {
+  'month': '2026-12',
+  'currency': 'INR',
+  'income_total': income,
+  'expense_total': expense,
+  'net': '0.00',
+  'savings_rate_percent': savingsRate,
+  'by_category': byCategory,
+  'budgets': budgets,
+  'goals': goals,
+  'recent_transactions': recent,
+};
+
+/// `GET /analytics/trend`: six months without activity.
+Map<String, dynamic> trendJson() => {
+  'months': [
+    for (final month in ['07', '08', '09', '10', '11', '12'])
+      {'month': '2026-$month', 'income': '0.00', 'expense': '0.00'},
+  ],
+};
+
+/// A savings goal as `GET /goals` returns it.
+Map<String, dynamic> goalJson({
+  String id = 'g1',
+  String name = 'Emergency fund',
+  String target = '100000.00',
+  String saved = '0.00',
+  String percent = '0.00',
+  String status = 'active',
+}) => {
+  'id': id,
+  'name': name,
+  'target_amount': target,
+  'currency': 'INR',
+  'target_date': null,
+  'icon': null,
+  'color': null,
+  'status': status,
+  'achieved_at': null,
+  'saved': saved,
+  'remaining': target,
+  'percent': percent,
+};
+
 /// Empty lists for the signed-in screens, so they load without errors.
 void replyWithEmptyHome(FakeBackend backend) => backend
   ..reply('GET', 'users/me/profile', 200, profileJson())
   ..reply('GET', 'transactions', 200, pageJson([]))
   ..reply('GET', 'categories', 200, {'items': <Object>[]})
-  ..reply('GET', 'income-sources', 200, {'items': <Object>[]});
+  ..reply('GET', 'income-sources', 200, {'items': <Object>[]})
+  ..reply('GET', 'analytics/dashboard', 200, dashboardJson())
+  ..reply('GET', 'analytics/trend', 200, trendJson())
+  ..reply('GET', 'budgets', 200, {
+    'month': '2026-12',
+    'items': <Object>[],
+    'overall': null,
+  })
+  ..reply('GET', 'goals', 200, {'items': <Object>[]});
 
 /// A saved session that the backend accepts: the app opens signed in.
 ({FakeBackend backend, TokenStore store}) savedSession({
