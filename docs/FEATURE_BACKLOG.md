@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is in progress on `feature/m2-tracking`: T-201 and T-202 done; T-203 (transactions model) next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is in progress on `feature/m2-tracking`: T-201 – T-203 done; T-204 (transactions API) next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -86,7 +86,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 |---|---|---|---|
 | T-201 | Categories CRUD with archive rule (**done** 2026-12-02; see API_DOCUMENTATION.md §3.5a) | P0 | S |
 | T-202 | Income sources CRUD (**done** 2026-12-02: migration `0005_income_sources`; see API_DOCUMENTATION.md §3.5b) | P0 | S |
-| T-203 | Transactions model, composite FKs, indexes | P0 | S |
+| T-203 | Transactions model, composite FKs, indexes (**done** 2026-12-04: migration `0006_transactions`; see DATABASE.md §4.7) | P0 | S |
 | T-204 | Transactions CRUD, filters, cursor pagination, idempotency key | P0 | M |
 | T-205 | Two-user isolation tests for every endpoint | P0 | S |
 | T-206 | Flutter: transaction list (grouped by day), filters, search | P0 | M |

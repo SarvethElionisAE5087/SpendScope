@@ -6,6 +6,7 @@ from app.models.income_source import IncomeSource
 from app.models.notification_preferences import NotificationPreferences
 from app.models.profile import UserFinancialProfile
 from app.models.refresh_token import RefreshToken
+from app.models.transaction import Transaction
 from app.models.user import User
 
 __all__ = [
@@ -15,6 +16,7 @@ __all__ = [
     "NotificationPreferences",
     "RefreshToken",
     "TimestampMixin",
+    "Transaction",
     "User",
     "UserFinancialProfile",
 ]

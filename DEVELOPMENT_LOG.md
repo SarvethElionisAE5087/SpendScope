@@ -1,6 +1,6 @@
 # Development log
 
-## Current status (2026-12-02)
+## Current status (2026-12-04)
 
 ### Environment
 
@@ -18,13 +18,13 @@
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
-- M2 on `feature/m2-tracking`: T-201 categories and T-202 income sources (migration `0005`), not yet committed.
+- M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, not yet committed).
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
 - Write the terms of use and privacy notice (backlog **T-409**, M4). Registration records consent to version `draft-2026-12`, so the documents must exist, and the version must name them, before anyone outside the team signs up (DPDP Act).
-- Rest of M2: transactions (T-203 – T-205) and the Flutter screens (T-206 – T-208).
+- Rest of M2: the transactions API (T-204, T-205) and the Flutter screens (T-206 – T-208).
 - Onboarding steps for income sources (the T-202 endpoints exist; the Flutter step can come with T-208) and a first budget (T-301).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
@@ -295,3 +295,19 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Shared:** field types for names, icons, colours and money in `app/schemas/common.py`; the model base maps `Decimal` to `NUMERIC(19,4)`.
 - **Tests:** `tests/test_categories_api.py` and `tests/test_income_sources_api.py` (validation, duplicates, sub-category rules, archive and delete rules, money format, two-user isolation, database constraints, schema choices matching the constraints). The route-protection test covers the 8 new routes automatically.
 - **Verification:** backend `pytest` 313 passed, `ruff`, `mypy --strict` (74 files) and `alembic check` clean; migration 0005 applied to the development database. Flutter: `flutter analyze` clean, `flutter test` 81 passed.
+
+## 2026-12-04 – Category rules confirmed (D-24, D-25) and T-203 transactions table
+
+- **Owner decisions** recorded in DECISIONS.md:
+  - **D-24:** an in-use category is refused with `409 category_in_use` and the user is asked to archive it; nothing is archived automatically. PRD FR-05 was reworded to match.
+  - **D-25:** one level of sub-categories.
+- **Commits:** the form-error fix as `e2675ae`, and T-201/T-202 with their docs as `745c3a9`.
+- **T-203** (`app/models/transaction.py`, migration `0006_transactions`, applied to the development database):
+  - **Columns:** as in DATABASE.md §4.7. The amount is `NUMERIC(19,4)` and always positive; `type` is `income` or `expense` (`transfer` waits for F-42).
+  - **Same-owner foreign keys:** `(user_id, category_id)` and `(user_id, income_source_id)`, so the database rejects another user's category or income source.
+  - **CHECK constraints:** an expense needs a category; only income may have an income source; payment method and source are from fixed lists.
+  - **Unique constraints:** `(user_id, idempotency_key)` and `(recurring_rule_id, recurring_occurrence_on)`. The recurring foreign key comes with `recurring_rules` in Phase 2.
+  - **Indexes:** three partial indexes that skip deleted rows, the list index ordered newest first.
+- **Category "in use"** now also covers live transactions: deleting such a category returns `409` with "Archive it instead to keep them in your history". In the database, the foreign key also stops a referenced category from being removed outright.
+- **Tests:** `tests/test_transactions_table.py` covers exact amounts and defaults, every CHECK constraint, other users' categories and sources rejected by the database, idempotency keys per user, one recurring occurrence, the largest MVP amount, cascade on user deletion and the partial, newest-first indexes. Also an API test for deleting a category that has transactions.
+- **Verification:** `pytest` 333 passed; `ruff`, `mypy --strict` (76 files) and `alembic check` clean.

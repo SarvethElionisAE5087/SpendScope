@@ -50,7 +50,7 @@ SpendScope/
 │   │   │   ├── deps.py          # DbSession, CurrentAuth, CurrentUser (get_current_user) [M1]; later pagination
 │   │   │   └── v1/              # health.py [M0], auth.py, users.py [M1]; later transactions.py, ...
 │   │   ├── core/                # config.py, database.py, errors.py, logging.py [M0]; security.py [M1, password hashing done]
-│   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate (base.py [M0]; user, profile, notification_preferences, refresh_token, category [M1])
+│   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate (base.py [M0]; user, profile, notification_preferences, refresh_token, category [M1]; income_source, transaction [M2])
 │   │   ├── schemas/             # Pydantic request/response models
 │   │   ├── services/            # business logic per feature (auth_, user_, category_ [M1]; income_source_service.py [M2])
 │   │   ├── repositories/        # data access, always user-scoped (user_, refresh_token_, category_ [M1]; income_source_ [M2])

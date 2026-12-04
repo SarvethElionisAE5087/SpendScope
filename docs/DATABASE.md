@@ -205,7 +205,7 @@ Implemented in M1 (T-107, migration `0004_categories`), earlier than the other M
 - Constraints: `categories_user_id_id_uq` (target of same-owner foreign keys), `categories_user_id_parent_id_fk` (a parent must belong to the same user), `categories_user_id_kind_name_uq` (the partial, case-insensitive unique name index), `categories_kind_ck`, `categories_color_ck` (`#RRGGBB` in upper case, one spelling per colour) and `categories_not_own_parent_ck`.
 - The defaults are created in the same transaction as the account, with `is_default = true` and `sort_order` following the list above (0 = first, separately per kind). Their Material icon names and colours are defined in `backend/app/services/category_service.py`; a test checks that its names match this list.
 - Accounts created before migration 0004 get no categories (there were none). The database does not check that a sub-category has the same kind as its parent; the categories service does (T-201).
-- API rules (T-201, `backend/app/services/category_service.py`): a parent must be one of the user's live, unarchived, top-level categories of the same kind, so there is one level of sub-categories (D-25). The kind and parent cannot change after creation. A category with live sub-categories cannot be deleted (`409 category_in_use`, D-24); transactions and budgets join that check with T-204 and T-301.
+- API rules (T-201, `backend/app/services/category_service.py`): a parent must be one of the user's live, unarchived, top-level categories of the same kind, so there is one level of sub-categories (D-25). The kind and parent cannot change after creation. A category with live sub-categories or transactions cannot be deleted (`409 category_in_use`, D-24); budgets join that check with T-301.
 
 ### 4.7 transactions
 
@@ -229,6 +229,14 @@ Implemented in M1 (T-107, migration `0004_categories`), earlier than the other M
 | deleted_at | timestamptz | yes | |
 
 Indexes: `(user_id, occurred_on DESC, id)` for lists and cursor pagination; `(user_id, category_id, occurred_on)` for budgets and analytics; `(user_id, type, occurred_on)`; trigram index on `merchant`/`note` later if search becomes slow.
+
+Implemented in migration `0006_transactions` (T-203, `backend/app/models/transaction.py`):
+
+- Constraint names follow the project convention, so they differ slightly from the example DDL in §5: `transactions_user_id_id_uq`, `transactions_user_id_category_id_fk`, `transactions_user_id_income_source_id_fk`, `transactions_user_id_idempotency_key_uq`, `transactions_recurring_rule_id_recurring_occurrence_on_uq`, and CHECK constraints `_type_ck`, `_amount_ck`, `_payment_method_ck`, `_source_ck`, `_expense_category_ck` and `_income_source_ck`.
+- All three indexes are partial (`WHERE deleted_at IS NULL`), so deleted rows cost nothing in everyday queries.
+- `type` allows `income` and `expense` only; `transfer` is added with accounts and transfers (F-42, D-17).
+- `recurring_rule_id` has no foreign key yet; it is added with `recurring_rules` (Phase 2, §7).
+- Rules that need other rows are the service's job (T-204): an expense's category must be an expense category, an income category must be an income category, and new transactions cannot use archived or deleted categories or sources.
 
 ### 4.8 budgets
 
@@ -438,7 +446,7 @@ CREATE INDEX transactions_user_category_date_idx ON transactions (user_id, categ
 
 Note: with composite FKs where `category_id` is NULL, PostgreSQL's default `MATCH SIMPLE` skips the check, which is the desired behaviour.
 
-## 6. SQLAlchemy model sketch (illustrative only, not implemented)
+## 6. SQLAlchemy model sketch (illustrative; the implemented model is `backend/app/models/transaction.py`)
 
 ```python
 class Transaction(Base):
@@ -457,7 +465,7 @@ class Transaction(Base):
 ## 7. Migrations
 
 - Alembic with autogenerate, reviewed by hand; one migration per feature PR. Revision files use sequential IDs and are named `<rev-id>_<slug>.py`, for example `alembic revision --autogenerate --rev-id 0001 -m "mvp core"` creates `0001_mvp_core.py`.
-- MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), `0003_users_terms_consent` (M1, done), `0004_categories` (M1, done; needed for the default categories at registration), `0005_income_sources` (M2, done), then transactions (M2), budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
+- MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), `0003_users_terms_consent` (M1, done), `0004_categories` (M1, done; needed for the default categories at registration), `0005_income_sources` (M2, done), `0006_transactions` (M2, done), then budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
 - Later migrations add auth_tokens, recurring_rules, receipts, notifications, email_outbox, ai_conversations, ai_messages. (`transactions.recurring_rule_id` FK is added with recurring_rules.)
 - Data seeding (default categories) is application code run at registration, not a migration.
 

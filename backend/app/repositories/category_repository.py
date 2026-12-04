@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Category
+from app.models import Category, Transaction
 
 
 def add_all(db: Session, categories: Sequence[Category]) -> None:
@@ -76,6 +76,21 @@ def has_live_children(db: Session, user_id: uuid.UUID, category_id: uuid.UUID) -
                 Category.user_id == user_id,
                 Category.parent_id == category_id,
                 Category.deleted_at.is_(None),
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def has_live_transactions(db: Session, user_id: uuid.UUID, category_id: uuid.UUID) -> bool:
+    return (
+        db.scalars(
+            select(Transaction.id)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.category_id == category_id,
+                Transaction.deleted_at.is_(None),
             )
             .limit(1)
         ).first()

@@ -405,7 +405,7 @@ POST /api/v1/categories
 - `name`: 1–60 characters, trimmed, no control characters, unique per kind ignoring case (`409 duplicate_category`). `color`: `#RRGGBB`, stored in upper case. `icon`: a Material icon name such as `restaurant`. A new category goes last in its kind.
 - `parent_id` (optional) makes a sub-category. The parent must be one of the user's live, unarchived, top-level categories of the same kind; otherwise `422` with an error on `parent_id`. There is one level of sub-categories (D-25), so totals never count a category twice.
 - `PATCH /api/v1/categories/{id}` changes `name`, `icon`, `color`, `is_archived` or `sort_order`; `null` clears the icon or colour. The kind and parent cannot change, because transactions and budgets rely on them. Default categories (`is_default`) can be edited like any other (D-04).
-- `DELETE /api/v1/categories/{id}` returns `204` and soft-deletes the category, freeing its name. A category still in use returns `409 category_in_use` with a suggestion to archive it. Today "in use" means it has sub-categories; transactions and budgets join the check with T-204 and T-301. The user chooses whether to archive; nothing is archived automatically (D-24, PRD FR-05).
+- `DELETE /api/v1/categories/{id}` returns `204` and soft-deletes the category, freeing its name. A category still in use returns `409 category_in_use` with a suggestion to archive it. "In use" means it has live sub-categories or transactions; budgets join the check with T-301. The user chooses whether to archive; nothing is archived automatically (D-24, PRD FR-05).
 - Another user's category ID returns `404 not_found`, like a missing one.
 
 ### 3.5b Income sources

@@ -7,8 +7,8 @@ Rules the database does not enforce are checked here:
 - A sub-category's parent is a live, unarchived, top-level category of the same kind, so a
   category is never counted twice in totals (one level of sub-categories, decision D-25).
 - A category that is still used cannot be deleted: the user archives it instead, nothing is
-  archived automatically (decision D-24). Today "used" means it has sub-categories;
-  transactions and budgets join this check with T-204 and T-301.
+  archived automatically (decision D-24). "Used" means it has live sub-categories or
+  transactions; budgets join this check with T-301.
 """
 
 import uuid
@@ -201,6 +201,11 @@ def delete_category(db: Session, user_id: uuid.UUID, category_id: uuid.UUID) -> 
         raise ConflictError(
             "This category has sub-categories. Archive it instead, or delete its "
             "sub-categories first.",
+            code="category_in_use",
+        )
+    if category_repository.has_live_transactions(db, user_id, category.id):
+        raise ConflictError(
+            "This category has transactions. Archive it instead to keep them in your history.",
             code="category_in_use",
         )
     category.deleted_at = datetime.now(UTC)

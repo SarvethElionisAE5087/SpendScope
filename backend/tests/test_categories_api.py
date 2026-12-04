@@ -1,6 +1,9 @@
 """/api/v1/categories (T-201, docs/API_DOCUMENTATION.md §3.5a)."""
 
+import uuid
 from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
 from typing import Any, get_args
 
 import pytest
@@ -8,7 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Category, User
+from app.models import Category, Transaction, User
 from app.models.category import CATEGORY_KINDS
 from app.schemas.categories import CategoryKind
 from app.utils.ids import new_id
@@ -251,6 +254,33 @@ def test_a_category_in_use_cannot_be_deleted(client: TestClient, headers: Header
     assert response.status_code == 409
     assert response.json()["code"] == "category_in_use"
     assert "Archive it instead" in response.json()["detail"]
+
+
+def test_a_category_with_transactions_cannot_be_deleted(
+    client: TestClient, user_factory: Callable[..., User], db_session: Session
+) -> None:
+    user = user_factory()
+    headers = bearer(sign_in(client, user)["access_token"])
+    food = create(client, headers, name="Food").json()
+    db_session.add(
+        Transaction(
+            user_id=user.id,
+            type="expense",
+            amount=Decimal("120.00"),
+            currency="INR",
+            occurred_on=date(2026, 12, 1),
+            category_id=uuid.UUID(food["id"]),
+        )
+    )
+    db_session.flush()
+
+    response = client.delete(f"{URL}/{food['id']}", headers=headers)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "category_in_use"
+    assert "Archive it instead" in response.json()["detail"]
+    archived = client.patch(f"{URL}/{food['id']}", headers=headers, json={"is_archived": True})
+    assert archived.status_code == 200  # archiving is the way out (D-24)
 
 
 def test_users_cannot_see_or_change_each_others_categories(
