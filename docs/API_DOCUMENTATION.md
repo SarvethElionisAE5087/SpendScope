@@ -6,7 +6,7 @@
 | Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
 | Date | 2026-12-02 |
 | Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
-| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` (not the CSV export); the error format below and the `X-Request-ID` response header apply to every endpoint |
+| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` (not the CSV export) and `/budgets`; the error format below and the `X-Request-ID` response header apply to every endpoint |
 
 ## 1. Conventions
 
@@ -136,11 +136,11 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| GET | `/budgets?month=2026-11` | M | Budgets with computed status for the month |
-| POST | `/budgets` | M | Create |
-| GET | `/budgets/{id}?month=2026-11` | M | Get with status |
-| PATCH | `/budgets/{id}` | M | Update amount, thresholds or `repeats_monthly` for that month only |
-| DELETE | `/budgets/{id}` | M | Soft delete |
+| GET | `/budgets?month=2026-11` | done | Budgets with computed status for the month |
+| POST | `/budgets` | done | Create |
+| GET | `/budgets/{id}` | done | Get with status |
+| PATCH | `/budgets/{id}` | done | Update amount, thresholds or `repeats_monthly` for that month only |
+| DELETE | `/budgets/{id}` | done | Soft delete |
 
 ### Savings goals
 
@@ -405,7 +405,7 @@ POST /api/v1/categories
 - `name`: 1–60 characters, trimmed, no control characters, unique per kind ignoring case (`409 duplicate_category`). `color`: `#RRGGBB`, stored in upper case. `icon`: a Material icon name such as `restaurant`. A new category goes last in its kind.
 - `parent_id` (optional) makes a sub-category. The parent must be one of the user's live, unarchived, top-level categories of the same kind; otherwise `422` with an error on `parent_id`. There is one level of sub-categories (D-25), so totals never count a category twice.
 - `PATCH /api/v1/categories/{id}` changes `name`, `icon`, `color`, `is_archived` or `sort_order`; `null` clears the icon or colour. The kind and parent cannot change, because transactions and budgets rely on them. Default categories (`is_default`) can be edited like any other (D-04).
-- `DELETE /api/v1/categories/{id}` returns `204` and soft-deletes the category, freeing its name. A category still in use returns `409 category_in_use` with a suggestion to archive it. "In use" means it has live sub-categories or transactions; budgets join the check with T-301. The user chooses whether to archive; nothing is archived automatically (D-24, PRD FR-05).
+- `DELETE /api/v1/categories/{id}` returns `204` and soft-deletes the category, freeing its name. A category still in use returns `409 category_in_use` with a suggestion to archive it. "In use" means it has live sub-categories, transactions or budgets. The user chooses whether to archive; nothing is archived automatically (D-24, PRD FR-05).
 - Another user's category ID returns `404 not_found`, like a missing one.
 
 ### 3.5b Income sources
@@ -537,6 +537,15 @@ GET /api/v1/budgets?month=2026-11
 ```
 
 `status`: `ok` (< first threshold), `warning`, `exceeded`.
+
+Implemented (T-301):
+
+- `category_id` must be one of the user's live, unarchived, **top-level expense** categories; its budget includes its sub-categories (D-25), so nothing is counted twice. Otherwise `422` on `category_id`. Omit it for the overall budget, which covers every expense in the month.
+- `month` is `YYYY-MM` (2000-01 to 2100-12). `GET /budgets` without `month` uses this month in the profile's time zone. `alert_thresholds`: 1–5 different percentages from 1 to 100, returned sorted (default `[80, 100]`).
+- `spent` is computed from the month's live expense transactions and never stored; `remaining` is negative when exceeded; `percent_used` has 2 decimals. Status: `ok` below the first threshold, `warning` from it, `exceeded` once spent is above the limit.
+- Repeating budgets (`repeats_monthly`, default true) are copied into a month the first time it is read. The latest earlier row decides, deleted rows included, so a deleted or non-repeating month ends the series, and a month the user deleted is not filled in again.
+- `PATCH /budgets/{id}` changes `amount`, `repeats_monthly` or `alert_thresholds` for that month only; the month and category are fixed. `DELETE` soft-deletes (`204`); the same budget can then be created again. `GET /budgets/{id}` needs no `month` (the ID is one month's row). Another user's ID returns `404`.
+- A category with a live budget cannot be deleted (`409 category_in_use`, D-24).
 
 ### 3.9 Savings goal contribution
 

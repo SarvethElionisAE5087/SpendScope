@@ -56,6 +56,9 @@ class Person:
             occurred_on="2026-12-01",
             income_source_id=self.source_id,
         )
+        self.budget_id = self._create(
+            f"{API}/budgets", category_id=self.category_id, month="2026-12", amount="5000.00"
+        )
 
     def _create(self, url: str, **body: Any) -> str:
         response = self.client.post(url, headers=self.headers, json=body)
@@ -73,6 +76,7 @@ class Person:
             f"{API}/categories?include_archived=true",
             f"{API}/income-sources",
             f"{API}/transactions",
+            f"{API}/budgets?month=2026-12",
         ]
         return {url: self.request("GET", url).json() for url in urls}
 
@@ -132,6 +136,9 @@ PATH_CASES: dict[tuple[str, str], tuple[str, dict[str, Any] | None]] = {
     ("GET", f"{API}/transactions/{{transaction_id}}"): ("transaction_id", None),
     ("PATCH", f"{API}/transactions/{{transaction_id}}"): ("transaction_id", {"note": "Mine now"}),
     ("DELETE", f"{API}/transactions/{{transaction_id}}"): ("transaction_id", None),
+    ("GET", f"{API}/budgets/{{budget_id}}"): ("budget_id", None),
+    ("PATCH", f"{API}/budgets/{{budget_id}}"): ("budget_id", {"amount": "1.00"}),
+    ("DELETE", f"{API}/budgets/{{budget_id}}"): ("budget_id", None),
 }
 
 
@@ -195,6 +202,13 @@ BODY_CASES: dict[tuple[str, str, str], tuple[str, BodyCase]] = {
     ("PATCH", f"{API}/transactions/{{transaction_id}}", "category_id"): (
         "category_id",
         lambda ravi, ref: (f"{API}/transactions/{ravi.transaction_id}", {"category_id": ref}),
+    ),
+    ("POST", f"{API}/budgets", "category_id"): (
+        "category_id",
+        lambda ravi, ref: (
+            f"{API}/budgets",
+            {"category_id": ref, "month": "2027-01", "amount": "1.00"},
+        ),
     ),
     ("PATCH", f"{API}/transactions/{{transaction_id}}", "income_source_id"): (
         "source_id",

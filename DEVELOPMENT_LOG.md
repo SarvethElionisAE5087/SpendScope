@@ -18,7 +18,8 @@
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
-- M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), and T-205 isolation tests (not yet committed). The M2 backend is complete.
+- M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
+- M3 on `feature/m3-budgets`: T-301 budgets API (migration `0007`, not yet committed).
 
 ### Pending
 
@@ -377,3 +378,19 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Adding and categories:** an income shows as `+₹45,000.00`, and the Categories tab works in the rail.
 - **Server log:** every request succeeded, with no tokens or email addresses.
 - Screenshots were kept in the session's temporary folder.
+
+## 2026-12-04 – M2 merged; T-301 monthly budgets (backend)
+
+- **M2:** T-012 and the M2 screens committed as `e1cb080`, then `main` fast-forwarded to it. `feature/m2-tracking` was kept. New branch `feature/m3-budgets`.
+- **T-301** (`app/models/budget.py`, migration `0007_budgets`, `app/services/budget_service.py`, `app/api/v1/budgets.py`): calendar-month budgets (D-18), one row per category or overall per month (D-19).
+  - **Uniqueness:** two partial unique indexes; `409 duplicate_budget`.
+  - **Categories:** a category budget is for a top-level expense category, and its spent includes the sub-categories (D-25).
+  - **Status:** spent, remaining and percent are computed on read; `ok`, `warning` (from the first alert threshold) or `exceeded` (over the limit).
+  - **Repeating budgets:** copied into a month the first time it is read (`ON CONFLICT DO NOTHING`). A deleted or non-repeating latest row ends the series, and a deleted month is not filled in again.
+  - **Edits:** apply to that month only.
+  - **Categories in use:** a category with a live budget cannot be deleted (D-24).
+- SQLAlchemy 2.1 deprecates `.distinct(column)` for DISTINCT ON; `postgresql.distinct_on` is used instead (the deprecation showed as test warnings).
+- **Tests:** `tests/test_budgets_api.py` covers the API example's numbers (spent ₹4,870.50 including a sub-category, 81.18%, warning), exceeded with negative remaining, custom thresholds, duplicates, recreating after delete, validation, the default month in the user's time zone, carry-forward (copy, edits per month, non-repeating, deleted month), get, update and delete, category in use, and cascade.
+- **Concurrency test:** two database connections in two threads both pass the duplicate check before inserting; exactly one budget is created and the other request gets `409`.
+- **Isolation:** the T-205 self-check required the new routes and field, and they were added.
+- **Verification:** `pytest` 451 passed with no warnings; `ruff`, `mypy --strict` (88 files) and `alembic check` clean; migration 0007 applied to the development database.
