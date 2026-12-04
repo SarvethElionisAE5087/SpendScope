@@ -74,3 +74,6 @@ Future<void> expectAccessible(WidgetTester tester) async {
   await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
   await expectLater(tester, meetsGuideline(textContrastGuideline));
 }
+
+/// The signed-in home screen (the transaction list).
+Finder homeScreen() => find.widgetWithText(AppBar, 'Transactions');

@@ -21,6 +21,10 @@ void main() {
     AppRoutes.starting,
     AppRoutes.onboarding,
     AppRoutes.home,
+    AppRoutes.transactions,
+    AppRoutes.newTransaction,
+    AppRoutes.categories,
+    AppRoutes.incomeSources,
     AppRoutes.changePassword,
   ];
 
@@ -63,14 +67,19 @@ void main() {
     }
   });
 
-  test('onboarded: the home screens only', () {
+  test('onboarded: the screens under /home only; /home shows transactions', () {
     final session = SignedIn(user(onboarded: true));
     for (final location in allLocations) {
+      final underHome = location.startsWith('${AppRoutes.home}/');
       expect(
         destination(session, location),
-        location == AppRoutes.changePassword ? location : AppRoutes.home,
+        underHome ? location : AppRoutes.transactions,
         reason: location,
       );
     }
+    expect(
+      destination(session, AppRoutes.transaction('abc')),
+      AppRoutes.transaction('abc'),
+    );
   });
 }

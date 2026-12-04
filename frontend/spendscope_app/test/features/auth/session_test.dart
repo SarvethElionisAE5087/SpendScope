@@ -25,7 +25,7 @@ void main() {
         tokenStore: session.store,
       );
 
-      expect(find.text('Hi, Asha'), findsOneWidget);
+      expect(homeScreen(), findsOneWidget);
       expect(session.backend.lastBody('POST', 'auth/refresh'), {
         'refresh_token': 'rt_saved',
       });
@@ -90,7 +90,7 @@ void main() {
         find.widgetWithText(FilledButton, 'Try again'),
       );
 
-      expect(find.text('Hi, Asha'), findsOneWidget);
+      expect(homeScreen(), findsOneWidget);
     });
 
     testWidgets('offline: the user can still log out on this device', (
@@ -153,9 +153,7 @@ void main() {
 
       // A signed-in request finds the access token expired, and the refresh
       // is rejected too (for example, signed out from another device).
-      final container = ProviderScope.containerOf(
-        tester.element(find.text('Hi, Asha')),
-      );
+      final container = ProviderScope.containerOf(tester.element(homeScreen()));
       await tester.runAsync(() async {
         try {
           await container.read(profileApiProvider).getProfile();

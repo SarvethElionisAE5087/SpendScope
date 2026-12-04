@@ -48,7 +48,7 @@ void main() {
       'current_password': oldPassword,
       'new_password': newPassword,
     });
-    expect(find.text('Hi, Asha'), findsOneWidget);
+    expect(homeScreen(), findsOneWidget);
     expect(find.text(ChangePasswordScreen.successMessage), findsOneWidget);
   });
 
@@ -86,12 +86,14 @@ void main() {
     expect(find.text('Choose a new password'), findsOneWidget);
   });
 
-  testWidgets('Back returns to the dashboard without changes', (tester) async {
+  testWidgets('Back returns to the transaction list without changes', (
+    tester,
+  ) async {
     final backend = await openChangePassword(tester);
 
     await tapAndSettle(tester, find.byType(BackButton));
 
-    expect(find.text('Hi, Asha'), findsOneWidget);
+    expect(homeScreen(), findsOneWidget);
     expect(backend.requestsTo('POST', 'auth/change-password'), isEmpty);
   });
 
@@ -105,7 +107,7 @@ void main() {
         tokenStore: session.store,
         platformBrightness: brightness,
       );
-      await expectAccessible(tester); // the dashboard
+      await expectAccessible(tester); // the transaction list
 
       await tapAndSettle(tester, find.byTooltip('Account'));
       await tapAndSettle(tester, find.text('Change password'));

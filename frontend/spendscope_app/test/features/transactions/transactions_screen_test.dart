@@ -1,0 +1,212 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:spendscope_app/core/formatting/dates.dart';
+
+import '../../helpers/fake_backend.dart';
+import '../../helpers/fixtures.dart';
+import '../../helpers/pump_app.dart';
+
+final Map<String, dynamic> food = categoryJson(
+  id: 'c-food',
+  name: 'Food',
+  icon: 'restaurant',
+  color: '#F4511E',
+);
+
+Future<FakeBackend> openHome(
+  WidgetTester tester, {
+  Map<String, dynamic>? page,
+  Size size = phoneSize,
+  Brightness brightness = Brightness.light,
+}) async {
+  final session = savedSession();
+  session.backend
+    ..reply('GET', 'transactions', 200, page ?? pageJson([]))
+    ..reply('GET', 'categories', 200, {
+      'items': [food],
+    });
+  await pumpSpendScopeApp(
+    tester,
+    backend: session.backend,
+    tokenStore: session.store,
+    size: size,
+    platformBrightness: brightness,
+  );
+  return session.backend;
+}
+
+Map<String, Object?> lastListQuery(FakeBackend backend) =>
+    backend.requestsTo('GET', 'transactions').last.queryParameters;
+
+void main() {
+  testWidgets('shows transactions by day with en-IN amounts and totals', (
+    tester,
+  ) async {
+    await openHome(
+      tester,
+      page: pageJson(
+        [
+          transactionJson(
+            id: 't1',
+            amount: '450.00',
+            occurredOn: '2026-11-29',
+            category: food,
+            merchant: 'Fresh Mart',
+          ),
+          transactionJson(
+            id: 't2',
+            amount: '1200.50',
+            occurredOn: '2026-11-29',
+            category: food,
+            note: 'Dinner',
+          ),
+          transactionJson(
+            id: 't3',
+            type: 'income',
+            amount: '125000.00',
+            occurredOn: '2026-11-28',
+            incomeSource: {'id': 's1', 'name': 'Day job'},
+          ),
+        ],
+        income: '125000.00',
+        expense: '1650.50',
+      ),
+    );
+
+    expect(find.text(Dates.dayHeading(DateTime(2026, 11, 29))), findsOneWidget);
+    expect(find.text(Dates.dayHeading(DateTime(2026, 11, 28))), findsOneWidget);
+    expect(find.text('Fresh Mart'), findsOneWidget);
+    expect(find.text('−₹450.00'), findsOneWidget);
+    expect(find.text('−₹1,200.50'), findsOneWidget);
+    expect(find.text('+₹1,25,000.00'), findsOneWidget); // Indian grouping
+    expect(find.text('₹1,25,000.00'), findsOneWidget); // income total
+    expect(find.text('₹1,650.50'), findsOneWidget); // expense total
+  });
+
+  testWidgets('an empty list invites the first expense', (tester) async {
+    await openHome(tester);
+
+    expect(find.text('No transactions yet'), findsOneWidget);
+    expect(find.byTooltip('Add transaction'), findsOneWidget);
+  });
+
+  testWidgets('the type filter and search are sent to the backend', (
+    tester,
+  ) async {
+    final backend = await openHome(tester);
+
+    await tapAndSettle(
+      tester,
+      find.descendant(
+        of: find.byType(SegmentedButton<String?>),
+        matching: find.text('Expenses'),
+      ),
+    );
+    expect(lastListQuery(backend)['type'], 'expense');
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search merchant or note'),
+      'fresh',
+    );
+    await tester.pump(const Duration(milliseconds: 500)); // debounce
+    await tester.pumpAndSettle();
+    expect(lastListQuery(backend)['q'], 'fresh');
+    expect(lastListQuery(backend)['type'], 'expense');
+
+    await tapAndSettle(tester, find.text('Clear filters'));
+    expect(lastListQuery(backend).containsKey('q'), isFalse);
+    expect(lastListQuery(backend).containsKey('type'), isFalse);
+  });
+
+  testWidgets('the next page loads at the end of the list', (tester) async {
+    final session = savedSession();
+    session.backend.on(
+      'GET',
+      'transactions',
+      (request) => FakeResponse(
+        200,
+        request.queryParameters['cursor'] == 'page-2'
+            ? pageJson([transactionJson(id: 'old', merchant: 'Older shop')])
+            : pageJson([
+                transactionJson(id: 'new', merchant: 'Newer shop'),
+              ], nextCursor: 'page-2'),
+      ),
+    );
+    await pumpSpendScopeApp(
+      tester,
+      backend: session.backend,
+      tokenStore: session.store,
+    );
+
+    expect(find.text('Newer shop'), findsOneWidget);
+    expect(find.text('Older shop'), findsOneWidget);
+    expect(
+      session.backend
+          .requestsTo('GET', 'transactions')
+          .map((r) => r.queryParameters['cursor']),
+      contains('page-2'),
+    );
+  });
+
+  testWidgets('phones add with the + button', (tester) async {
+    await openHome(tester);
+
+    await tapAndSettle(tester, find.byTooltip('Add transaction'));
+
+    expect(find.widgetWithText(AppBar, 'Add transaction'), findsOneWidget);
+  });
+
+  testWidgets('wide windows add with a toolbar button or Ctrl+N', (
+    tester,
+  ) async {
+    await openHome(tester, size: desktopSize);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Add transaction'), findsOneWidget);
+
+    await tapAndSettle(tester, find.byType(BackButton));
+    await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Add'));
+    expect(find.widgetWithText(AppBar, 'Add transaction'), findsOneWidget);
+  });
+
+  testWidgets('the sections are one tap away', (tester) async {
+    await openHome(tester);
+
+    Finder tab(String label) => find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text(label),
+    );
+
+    await tapAndSettle(tester, tab('Categories'));
+    expect(find.widgetWithText(AppBar, 'Categories'), findsOneWidget);
+
+    await tapAndSettle(tester, tab('Income'));
+    expect(find.widgetWithText(AppBar, 'Income sources'), findsOneWidget);
+
+    await tapAndSettle(tester, tab('Transactions'));
+    expect(homeScreen(), findsOneWidget);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('accessible in the ${brightness.name} theme', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openHome(
+        tester,
+        brightness: brightness,
+        page: pageJson([
+          transactionJson(id: 't1', category: food, merchant: 'Fresh Mart'),
+        ], expense: '450.00'),
+      );
+
+      await expectAccessible(tester);
+      semantics.dispose();
+    });
+  }
+}

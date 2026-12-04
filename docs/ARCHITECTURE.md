@@ -106,12 +106,13 @@ lib/
 │   ├── auth/          # TokenManager: access token in memory, refresh token stored     [M1]
 │   ├── network/       # Dio clients, auth interceptor (token, refresh on 401), errors  [M1]
 │   ├── storage/       # TokenStore over flutter_secure_storage [M1]; preferences later
-│   ├── money/         # Money type wrapping Decimal + currency, formatting             [T-012]
+│   ├── money/         # Money type wrapping Decimal + currency, formatting, input      [M2]
+│   ├── formatting/    # Calendar dates for the API and day headings                    [M2]
 │   └── widgets/       # Shared widgets (SpendScope logo)                               [M0]
 └── features/
     ├── welcome/   [M0]        ├── auth/        [M1]         ├── onboarding/ [M1]
-    ├── profile/   [M1, data]  ├── transactions/             ├── categories/
-    ├── budgets/               ├── goals/                    ├── dashboard/  [M1 placeholder]
+    ├── profile/   [M1, data]  ├── transactions/ [M2]        ├── categories/ [M2]
+    ├── income_sources/ [M2]   ├── budgets/  ├── goals/      ├── dashboard/  (M3)
     ├── reports/               ├── receipts/                 ├── assistant/
     └── settings/
         each with:
@@ -151,7 +152,7 @@ Implementation notes from M1 (T-108 – T-110):
 | Charts | `fl_chart` | Pure Dart, both platforms. |
 | Local DB (future) | `drift` over SQLite | Typed queries and migrations; supports Windows and Android. |
 
-Installed in M0 and locked in `pubspec.lock` (Flutter 3.50.1, Dart 3.14.0): `flutter_riverpod` 3.5.0, `go_router` 18.1.4, `dio` 5.11.1, `material_ui` 1.11.1. The other packages in the table are added when the feature that needs them is built. `flutter_secure_storage` 11.2.0 was added in M1 (T-108). It is the app's first plugin with native code, and on Windows Flutter needs Developer Mode (for symbolic links) to build an app with plugins; `flutter analyze` and `flutter test` work without it. Its Windows part also needs the C++ ATL libraries with Visual Studio.
+Installed in M0 and locked in `pubspec.lock` (Flutter 3.50.1, Dart 3.14.0): `flutter_riverpod` 3.5.0, `go_router` 18.1.4, `dio` 5.11.1, `material_ui` 1.11.1. The other packages in the table are added when the feature that needs them is built. `flutter_secure_storage` 11.2.0 was added in M1 (T-108), and `decimal` 3.2.7 in M2 (T-012). Money is formatted by hand in `core/money/money.dart` rather than with `intl`, whose number formatting goes through `double`. After onboarding, `app/home_shell.dart` shows Transactions, Categories and Income with a bottom navigation bar below 600 px and a navigation rail above. It is the app's first plugin with native code, and on Windows Flutter needs Developer Mode (for symbolic links) to build an app with plugins; `flutter analyze` and `flutter test` work without it. Its Windows part also needs the C++ ATL libraries with Visual Studio.
 
 **Material library:** Flutter 3.47 and later deprecate `package:flutter/material.dart`; the app imports `package:material_ui/material_ui.dart`. Before adding a package that uses Material widgets, check that it also imports `material_ui`. Otherwise its `MaterialApp` and `Theme` are different classes from the app's, and it silently ignores the SpendScope theme.
 

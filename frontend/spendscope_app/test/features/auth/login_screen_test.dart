@@ -27,7 +27,7 @@ Future<void> submitLogin(
 
 void main() {
   testWidgets(
-    'an onboarded user lands on the dashboard and the token is stored',
+    'an onboarded user lands on the transaction list and the token is stored',
     (tester) async {
       final store = InMemoryTokenStore();
       final backend = FakeBackend()
@@ -37,11 +37,12 @@ void main() {
           200,
           authResponseJson(onboardingCompleted: true),
         );
+      replyWithEmptyHome(backend);
       await openLogin(tester, backend, store: store);
 
       await submitLogin(tester, email: '  asha@example.test ');
 
-      expect(find.text('Hi, Asha'), findsOneWidget);
+      expect(homeScreen(), findsOneWidget);
       expect(store.refreshToken, 'rt_test-refresh-1');
       expect(backend.lastBody('POST', 'auth/login'), {
         'email': 'asha@example.test',

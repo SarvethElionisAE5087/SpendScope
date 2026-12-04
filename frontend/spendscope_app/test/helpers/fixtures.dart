@@ -57,6 +57,89 @@ Map<String, dynamic> meJson({bool onboardingCompleted = false}) => {
   'profile': profileJson(),
 };
 
+Map<String, dynamic> categoryJson({
+  required String id,
+  required String name,
+  String kind = 'expense',
+  String? parentId,
+  bool archived = false,
+  String? icon,
+  String? color,
+}) => {
+  'id': id,
+  'name': name,
+  'kind': kind,
+  'parent_id': parentId,
+  'icon': icon,
+  'color': color,
+  'is_default': false,
+  'is_archived': archived,
+  'sort_order': 0,
+};
+
+Map<String, dynamic> incomeSourceJson({
+  required String id,
+  required String name,
+  String kind = 'salary',
+  String? expectedAmount,
+  String? frequency,
+  int? payDay,
+  bool active = true,
+}) => {
+  'id': id,
+  'name': name,
+  'kind': kind,
+  'expected_amount': expectedAmount,
+  'expected_frequency': frequency,
+  'pay_day': payDay,
+  'is_active': active,
+};
+
+Map<String, dynamic> transactionJson({
+  required String id,
+  String type = 'expense',
+  String amount = '450.00',
+  String occurredOn = '2026-11-29',
+  Map<String, dynamic>? category,
+  Map<String, dynamic>? incomeSource,
+  String? merchant,
+  String? note,
+  String? paymentMethod,
+}) => {
+  'id': id,
+  'type': type,
+  'amount': amount,
+  'currency': 'INR',
+  'occurred_on': occurredOn,
+  'category': category,
+  'income_source': incomeSource,
+  'merchant': merchant,
+  'note': note,
+  'payment_method': paymentMethod,
+  'source': 'manual',
+  'recurring_rule_id': null,
+  'created_at': '2026-11-29T10:00:00Z',
+  'updated_at': '2026-11-29T10:00:00Z',
+};
+
+Map<String, dynamic> pageJson(
+  List<Map<String, dynamic>> items, {
+  String? nextCursor,
+  String income = '0.00',
+  String expense = '0.00',
+}) => {
+  'items': items,
+  'next_cursor': nextCursor,
+  'totals': {'income': income, 'expense': expense},
+};
+
+/// Empty lists for the signed-in screens, so they load without errors.
+void replyWithEmptyHome(FakeBackend backend) => backend
+  ..reply('GET', 'users/me/profile', 200, profileJson())
+  ..reply('GET', 'transactions', 200, pageJson([]))
+  ..reply('GET', 'categories', 200, {'items': <Object>[]})
+  ..reply('GET', 'income-sources', 200, {'items': <Object>[]});
+
 /// A saved session that the backend accepts: the app opens signed in.
 ({FakeBackend backend, TokenStore store}) savedSession({
   bool onboardingCompleted = true,
@@ -68,7 +151,7 @@ Map<String, dynamic> meJson({bool onboardingCompleted = false}) => {
       'users/me',
       200,
       meJson(onboardingCompleted: onboardingCompleted),
-    )
-    ..reply('GET', 'users/me/profile', 200, profileJson());
+    );
+  replyWithEmptyHome(backend);
   return (backend: backend, store: InMemoryTokenStore('rt_saved'));
 }

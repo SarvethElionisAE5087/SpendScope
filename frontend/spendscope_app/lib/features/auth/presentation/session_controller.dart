@@ -152,3 +152,11 @@ class SessionController extends Notifier<SessionState> {
 
 final sessionControllerProvider =
     NotifierProvider<SessionController, SessionState>(SessionController.new);
+
+/// The signed-in user's ID, or null. Changes only when a different user signs
+/// in or out, so per-user data (categories, transactions, ...) reloads then and
+/// one user's data is never shown to the next.
+final signedInUserIdProvider = Provider<String?>((ref) {
+  final session = ref.watch(sessionControllerProvider);
+  return session is SignedIn ? session.user.id : null;
+});

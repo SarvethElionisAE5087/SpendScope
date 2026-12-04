@@ -78,7 +78,7 @@ void main() {
   });
 
   testWidgets(
-    'finishing saves only the details given and opens the dashboard',
+    'finishing saves only the details given and opens the transaction list',
     (tester) async {
       final backend = await openOnboarding(tester);
       await continueToDetails(tester);
@@ -95,7 +95,7 @@ void main() {
         backend.requestsTo('POST', 'users/me/onboarding/complete'),
         hasLength(1),
       );
-      expect(find.text('Hi, Asha'), findsOneWidget);
+      expect(homeScreen(), findsOneWidget);
     },
   );
 
@@ -107,7 +107,7 @@ void main() {
 
     // Only step 1 was saved.
     expect(backend.requestsTo('PATCH', 'users/me/profile'), hasLength(1));
-    expect(find.text('Hi, Asha'), findsOneWidget);
+    expect(homeScreen(), findsOneWidget);
   });
 
   testWidgets('household size must be 1 to 50', (tester) async {

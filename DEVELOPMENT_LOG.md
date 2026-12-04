@@ -10,7 +10,7 @@
 - Android Studio 2026.2.2 with its bundled JDK (OpenJDK 25); its SDK location is `C:\Android\Sdk`. Emulator AVD `Medium_Phone_API_37.0` (device ID `emulator-5554`).
 - PostgreSQL 18.7 (EDB binaries) at `C:\PostgreSQL\18`, data in `C:\PostgreSQL\18\data`, `bin` on the user PATH. Listens on localhost only, port 5432, SCRAM password authentication, UTF-8 with the built-in `C.UTF-8` locale. Role `spendscope` (login only, not superuser) owns the databases `spendscope` and `spendscope_test`. Passwords are in `%APPDATA%\postgresql\pgpass.conf` (read automatically by `psql` and the driver) and in the repository's `.env` (ignored by Git).
 - Git: `main` is the default branch; work happens on feature branches.
-- Not installed: Visual Studio "Desktop development with C++" (needed for Windows builds), Docker.
+- Visual Studio Build Tools with "Desktop development with C++" and the C++ ATL libraries (installed by the owner 2026-12-04); Windows Developer Mode on. Not installed: Docker.
 
 ### Completed
 
@@ -24,19 +24,19 @@
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
 - Write the terms of use and privacy notice (backlog **T-409**, M4). Registration records consent to version `draft-2026-12`, so the documents must exist, and the version must name them, before anyone outside the team signs up (DPDP Act).
-- Rest of M2: the Flutter screens (T-206 – T-208). Before verifying them on Windows, remind the owner about Visual Studio Build Tools (postponed on 2026-12-04).
 - Onboarding steps for income sources (the T-202 endpoints exist; the Flutter step can come with T-208) and a first budget (T-301).
-- Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
 
-- The Windows target has never been built. Its responsive layout is covered only by widget tests at desktop window sizes.
+- The Windows and Android launcher icons are still Flutter's default (replace before release, with the application ID).
 - Gradle cannot install the Android NDK automatically: `sdkmanager` in cmdline-tools 23.0 is a wrapper around the new Android CLI that splits Flutter's `ndk;<version>` argument at the semicolon. Install NDK versions through Android Studio's SDK Manager.
 - Memory is tight with 15.7 GB RAM: `android/gradle.properties` allows Gradle up to 8 GB (Flutter template default, unchanged). Running the emulator, Android Studio and Gradle together once exhausted memory. Run builds in the foreground and close Android Studio when not needed. An emulator started from Android Studio shuts down when Android Studio closes; `flutter emulators --launch Medium_Phone_API_37.0` starts it independently.
 - Python runtime dependencies are pinned, but their own dependencies are not locked yet (consider `pip-tools` before deployment).
 - Before any release: replace the default Flutter launcher icon, change the `com.example.spendscope_app` application ID, and update the product name in `windows/runner/Runner.rc`.
 - The light/dark theme choice is not saved between app launches (needs a preferences store).
-- Windows Developer Mode is off. Adding the first plugin (`flutter_secure_storage`, T-108) failed at Flutter's symbolic-link step, but afterwards `flutter pub get` and the Android debug build worked without it. Windows builds, and possibly adding further plugins, need Developer Mode.
+- Windows builds with plugins need Developer Mode (symbolic links); it is on since 2026-12-04. Android builds did not need it.
+- Scripted UI checks on Windows: .NET `SendKeys` sends key events without scan codes, which Flutter's shortcuts do not recognise (Ctrl+N seemed broken). `keybd_event` with real scan codes works, as does a physical keyboard.
+- The "Expense added" message briefly covers the + button on phones (it belongs to the outer navigation scaffold). Cosmetic; fix with M3.
 - Unused copies that can be deleted by the owner: the old Android SDK at `%LOCALAPPDATA%\Android\sdk` (4.3 GB), a second Flutter SDK at `%USERPROFILE%\OneDrive\Documents\flutter`, `C:\flutter_windows_3.50.1-stable.zip`, and `%USERPROFILE%\Downloads\postgresql-18.7-2-windows-x64-binaries.zip` (already extracted).
 
 ## 2026-11-29 – Initial scaffold
@@ -341,3 +341,39 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Self-checking:** the covered routes and fields are compared with the ones the app exposes (`iter_route_contexts`, path parameters, `*_id` body fields and query parameters). A new endpoint or field that takes an ID fails the suite until it gets a case.
 - **Proof the tests bite:** removing the user condition from `category_repository.get` made 5 cases fail, and from `transaction_repository.get` 3 cases; both files were restored.
 - **Verification:** `pytest` 407 passed; `ruff`, `mypy --strict` (82 files) and `alembic check` clean.
+
+## 2026-12-04 – T-012 Money type and the M2 Flutter screens (T-206 – T-208)
+
+- T-205 committed as `4ceadea`.
+- **New dependency:** `decimal` 3.2.7 (owner-approved; brings `rational` 2.2.3).
+- **T-012** (`core/money/money.dart`): `Money` (a `Decimal` plus a currency) with exact arithmetic, API strings with 2 decimals, and no mixing of currencies.
+  - **Formatting:** en-IN digit grouping (₹1,00,000.00); en-US and en-GB group by thousands. It is written by hand because `intl` formats through `double`.
+  - **Input:** `MoneyInput` checks typed amounts with the API's limits (positive, at most 2 decimals, at most 999,999,999,999.99; grouping commas ignored).
+- **Home** (`app/home_shell.dart`): Transactions, Categories and Income, with a bottom navigation bar on phones and a navigation rail on wide windows. The placeholder dashboard was removed. The account menu is in every section's app bar.
+- **T-206** (`features/transactions/`): days as headings, newest first; en-IN amounts (expenses `−₹450.00`, income `+₹1,25,000.00`); income and expense totals for the filters.
+  - **Filters:** search (debounced), type, date range and category.
+  - **Loading:** more transactions load automatically at the end of the list; pull to refresh.
+- **T-207:** add/edit form with type, amount, date, category (sub-categories as "Food › Snacks"; a category is required for expenses), income source (income only), merchant, payment method and note.
+  - **Adding:** the + button on phones, a toolbar button and Ctrl+N on wide windows.
+  - **Retries:** one idempotency key per form, so retrying a failed save cannot create a duplicate.
+  - **Edits:** only changed fields are sent.
+  - **Delete:** immediate; Undo recreates the transaction (the API has no undelete).
+- **T-208:** categories by kind, sub-categories indented under their parent, archived ones on request; add (with parent, colour and icon), edit, archive and restore. Deleting a category in use shows the server's message with an Archive action (D-24). Income sources: list with the formatted expected amount, add or edit (kind, amount, frequency, pay day), mark active or inactive, delete. Drag-to-reorder is not done yet.
+- **Per-user data:** categories, income sources, the profile and the transaction list reload when a different user signs in (`signedInUserIdProvider`), so one user's data is never shown to the next.
+- **Tests:** 44 new (Money and dates; list, filters, paging, +/Ctrl+N, navigation; form add, validation, idempotent retry, income, type switch, server errors, partial edit, delete with undo; category and income-source management; accessibility in both themes). Existing tests now expect the transaction list as home.
+- **Verification:** `flutter analyze` clean, `dart format` clean, `flutter test` 125 passed. Not yet checked visually on a device.
+
+## 2026-12-04 – M2 checked on Android and Windows
+
+- **Android emulator** (debug APK, local backend, the `e2e-m1@example.test` account): the saved session survived the app update.
+  - **Navigation:** the transaction list opens with the bottom navigation and the + button.
+  - **Adding:** an expense (₹1,250.50, Groceries, Fresh Mart) shows under "Today" as `−₹1,250.50` with its icon and colour, and the totals update.
+  - **Other sections:** the 18 default categories show with their icons and colours; the income empty state shows.
+- **Windows desktop** (first Windows build, 52 s, after the owner installed Visual Studio Build Tools and turned on Developer Mode):
+  - **Window and file:** the window is titled SpendScope; `spendscope_app.exe` reports product, description and company "SpendScope" after the `Runner.rc` fix (it had Flutter's `com.example` template values).
+  - **Login:** wide layouts work, and login works with the keyboard alone (Tab, Enter).
+  - **Navigation:** the side navigation rail and the "+ Add" toolbar button show, with no floating button.
+  - **Ctrl+N:** opens the add form, also before anything is clicked.
+  - **Adding and categories:** an income shows as `+₹45,000.00`, and the Categories tab works in the rail.
+- **Server log:** every request succeeded, with no tokens or email addresses.
+- Screenshots were kept in the session's temporary folder.

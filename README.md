@@ -21,9 +21,9 @@ SpendScope is a cross-platform personal finance application for Android and Wind
 | Area | Status |
 |---|---|
 | Planning | Product, architecture, database, API, security and backlog documents in `docs/`; decisions recorded in `docs/DECISIONS.md` |
-| Flutter app | M0 and M1 done: welcome screen, light and dark themes, responsive layout; registration, login, onboarding and change password against the backend, with the sign-in token in secure storage. The dashboard is a placeholder until M2. |
+| Flutter app | M0 and M1 done: welcome screen, light and dark themes, responsive layout; registration, login, onboarding and change password against the backend, with the sign-in token in secure storage. M2: transaction list (by day, filters, search), add/edit/delete with undo (+ button on phones, Ctrl+N on desktops), category and income-source management, exact `Money` amounts in en-IN format. The dashboard with charts is M3. |
 | Backend | M0 and M1 done: accounts, profiles, notification preferences, refresh tokens and categories tables; Argon2id passwords with a common-password check; register, login, refresh, logout and change-password endpoints with JWT access tokens and rotating refresh tokens; rate limits; `/users/me` and profile endpoints; default categories at registration. |
-| Windows desktop build | Not yet possible: requires Visual Studio with the "Desktop development with C++" workload |
+| Windows desktop build | Works (debug build checked 2026-12-04): needs Visual Studio Build Tools with the C++ desktop workload and ATL, and Windows Developer Mode |
 
 Primary market: India (INR, en-IN, Asia/Kolkata defaults). See `DEVELOPMENT_LOG.md` for the detailed status and history.
 

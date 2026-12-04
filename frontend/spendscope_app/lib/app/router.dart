@@ -2,14 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:spendscope_app/app/home_shell.dart';
 import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/features/auth/presentation/change_password_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/login_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/registration_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/session_controller.dart';
 import 'package:spendscope_app/features/auth/presentation/startup_screen.dart';
-import 'package:spendscope_app/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:spendscope_app/features/categories/presentation/categories_screen.dart';
+import 'package:spendscope_app/features/income_sources/presentation/income_sources_screen.dart';
 import 'package:spendscope_app/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:spendscope_app/features/transactions/presentation/transaction_form_screen.dart';
+import 'package:spendscope_app/features/transactions/presentation/transactions_screen.dart';
 import 'package:spendscope_app/features/welcome/presentation/welcome_screen.dart';
 
 const Set<String> _signedOutLocations = {
@@ -30,10 +34,10 @@ String? redirectFor(SessionState session, String location) {
     case SignedIn(:final user) when !user.onboardingCompleted:
       return location == AppRoutes.onboarding ? null : AppRoutes.onboarding;
     case SignedIn():
-      final isHome =
-          location == AppRoutes.home ||
-          location.startsWith('${AppRoutes.home}/');
-      return isHome ? null : AppRoutes.home;
+      // Everything under /home; /home itself shows the transactions.
+      return location.startsWith('${AppRoutes.home}/')
+          ? null
+          : AppRoutes.transactions;
   }
 }
 
@@ -73,13 +77,36 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.onboarding,
         builder: (context, state) => const OnboardingScreen(),
       ),
+      // Full-screen pages above the sections.
       GoRoute(
-        path: AppRoutes.home,
-        builder: (context, state) => const DashboardScreen(),
+        path: AppRoutes.changePassword,
+        builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.newTransaction,
+        builder: (context, state) => const TransactionFormScreen(),
+      ),
+      GoRoute(
+        path: '${AppRoutes.transactions}/:id',
+        builder: (context, state) =>
+            TransactionFormScreen(transactionId: state.pathParameters['id']),
+      ),
+      // The sections, with bottom navigation or a navigation rail.
+      ShellRoute(
+        builder: (context, state, child) =>
+            HomeShell(location: state.matchedLocation, child: child),
         routes: [
           GoRoute(
-            path: 'change-password',
-            builder: (context, state) => const ChangePasswordScreen(),
+            path: AppRoutes.transactions,
+            builder: (context, state) => const TransactionsScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.categories,
+            builder: (context, state) => const CategoriesScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.incomeSources,
+            builder: (context, state) => const IncomeSourcesScreen(),
           ),
         ],
       ),

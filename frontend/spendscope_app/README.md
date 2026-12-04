@@ -2,7 +2,7 @@
 
 The SpendScope client for Android and Windows, built from one Flutter codebase.
 
-**Current scope (M0 and M1):** welcome screen, light and dark themes, responsive layout; registration, login, a two-step onboarding and change password, all against the backend. The refresh token is kept in secure storage and the access token in memory only. After onboarding the app shows a placeholder dashboard; financial features start in M2.
+**Current scope (M0 and M1):** welcome screen, light and dark themes, responsive layout; registration, login, a two-step onboarding and change password, all against the backend. The refresh token is kept in secure storage and the access token in memory only. After onboarding (M2): the transaction list grouped by day with filters and search, adding and editing transactions (+ button on phones, Ctrl+N on desktops, delete with undo), and category and income-source management. Amounts use the exact `Money` type (`core/money/`).
 
 ## Requirements
 
@@ -51,9 +51,11 @@ lib/
 └── features/
     ├── welcome/           welcome screen and its illustration
     ├── auth/              session state, login, registration, change password, start-up
-    ├── profile/           profile API (used by onboarding)
+    ├── profile/           profile API and the current profile (currency, number format)
     ├── onboarding/        two-step set-up after registration
-    └── dashboard/         placeholder home screen with the account menu
+    ├── transactions/      list, filters, add/edit/delete form
+    ├── categories/        category management
+    └── income_sources/    income-source management
 test/                      mirrors lib/; helpers/ has the app-pumping helper, a fake backend
                            and response fixtures
 ```
