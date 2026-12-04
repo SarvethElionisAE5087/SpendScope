@@ -266,6 +266,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget _detailsStep() {
     return Form(
       key: _detailsForm,
+      // After a failed submit, a field's error clears as soon as it is fixed.
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

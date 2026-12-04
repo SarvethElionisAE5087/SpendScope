@@ -71,6 +71,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       child: AutofillGroup(
         child: Form(
           key: _formKey,
+          // After a failed submit, a field's error clears as soon as it is fixed.
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

@@ -95,6 +95,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       child: AutofillGroup(
         child: Form(
           key: _formKey,
+          // After a failed submit, a field's error clears as soon as it is fixed.
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -169,13 +171,11 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                       ),
                     ),
                     if (field.hasError)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 16),
-                        child: Text(
-                          field.errorText!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.error,
-                          ),
+                      // Aligned with the error messages of the fields above.
+                      Text(
+                        field.errorText!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
                         ),
                       ),
                   ],

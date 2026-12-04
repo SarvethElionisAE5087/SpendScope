@@ -189,4 +189,26 @@ void main() {
       semantics.dispose();
     });
   }
+
+  testWidgets(
+    'after a failed submit, each error clears as its field is fixed',
+    (tester) async {
+      // Found on the emulator: errors used to stay until the next submit.
+      await openRegistration(tester, FakeBackend());
+      await submit(tester);
+      expect(find.text('Enter your name.'), findsOneWidget);
+      expect(find.text('Choose a password.'), findsOneWidget);
+
+      await enterField(tester, 'Name', 'Asha');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter your name.'), findsNothing);
+      expect(find.text('Choose a password.'), findsOneWidget);
+
+      await tapAndSettle(tester, find.byType(Checkbox));
+      expect(
+        find.text('Please accept the terms to create an account.'),
+        findsNothing,
+      );
+    },
+  );
 }
