@@ -9,6 +9,7 @@ takes an ID straight from the application. A new endpoint, body field or filter 
 an ID therefore fails the suite until an isolation case is added here.
 """
 
+import re
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -59,6 +60,14 @@ class Person:
         self.budget_id = self._create(
             f"{API}/budgets", category_id=self.category_id, month="2026-12", amount="5000.00"
         )
+        self.goal_id = self._create(f"{API}/goals", name=f"{name} fund", target_amount="1000.00")
+        response = self.request(
+            "POST",
+            f"{API}/goals/{self.goal_id}/contributions",
+            json={"amount": "100.00", "contributed_on": "2026-11-30"},
+        )
+        assert response.status_code == 201, response.text
+        self.contribution_id = str(response.json()["id"])
 
     def _create(self, url: str, **body: Any) -> str:
         response = self.client.post(url, headers=self.headers, json=body)
@@ -77,6 +86,9 @@ class Person:
             f"{API}/income-sources",
             f"{API}/transactions",
             f"{API}/budgets?month=2026-12",
+            f"{API}/goals",
+            f"{API}/goals/{self.goal_id}/contributions",
+            f"{API}/analytics/dashboard?month=2026-12",
         ]
         return {url: self.request("GET", url).json() for url in urls}
 
@@ -139,6 +151,18 @@ PATH_CASES: dict[tuple[str, str], tuple[str, dict[str, Any] | None]] = {
     ("GET", f"{API}/budgets/{{budget_id}}"): ("budget_id", None),
     ("PATCH", f"{API}/budgets/{{budget_id}}"): ("budget_id", {"amount": "1.00"}),
     ("DELETE", f"{API}/budgets/{{budget_id}}"): ("budget_id", None),
+    ("GET", f"{API}/goals/{{goal_id}}"): ("goal_id", None),
+    ("PATCH", f"{API}/goals/{{goal_id}}"): ("goal_id", {"name": "Mine now"}),
+    ("DELETE", f"{API}/goals/{{goal_id}}"): ("goal_id", None),
+    ("GET", f"{API}/goals/{{goal_id}}/contributions"): ("goal_id", None),
+    ("POST", f"{API}/goals/{{goal_id}}/contributions"): (
+        "goal_id",
+        {"amount": "-100.00", "contributed_on": "2026-11-30"},
+    ),
+    ("DELETE", f"{API}/goals/{{goal_id}}/contributions/{{contribution_id}}"): (
+        "contribution_id",
+        None,
+    ),
 }
 
 
@@ -151,16 +175,15 @@ def test_another_users_id_in_the_path_is_not_found(
     people: tuple[Person, Person], method: str, template: str
 ) -> None:
     asha, ravi = people
-    attribute, body = PATH_CASES[(method, template)]
+    _, body = PATH_CASES[(method, template)]
     before = asha.snapshot()
-    path_param = template[template.index("{") + 1 : template.index("}")]
 
-    attack = ravi.request(
-        method, template.replace(f"{{{path_param}}}", getattr(asha, attribute)), json=body
-    )
-    missing = ravi.request(
-        method, template.replace(f"{{{path_param}}}", str(uuid.uuid4())), json=body
-    )
+    def fill(value_of: Callable[[str], str]) -> str:
+        """Each {name} in the path gets the victim's ID of that name (or a random one)."""
+        return re.sub(r"{(\w+)}", lambda match: value_of(match.group(1)), template)
+
+    attack = ravi.request(method, fill(lambda name: str(getattr(asha, name))), json=body)
+    missing = ravi.request(method, fill(lambda _name: str(uuid.uuid4())), json=body)
 
     assert attack.status_code == 404
     # Exactly like an ID that does not exist: nothing reveals that Asha's row is real.

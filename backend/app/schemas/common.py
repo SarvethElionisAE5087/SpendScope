@@ -152,3 +152,19 @@ NoteText = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
     AfterValidator(_reject_control_characters_except_line_breaks),
 ]
+
+
+def _not_zero(value: Decimal) -> Decimal:
+    if value == 0:
+        raise ValueError("must not be zero")
+    return value
+
+
+# An amount that may be negative (a withdrawal), never zero: a decimal string with at most
+# 2 decimals, within the MVP limit either way.
+SignedMoneyInput = Annotated[
+    Decimal,
+    BeforeValidator(_decimal_string),
+    Field(ge=-MAX_AMOUNT, le=MAX_AMOUNT, decimal_places=2),
+    AfterValidator(_not_zero),
+]

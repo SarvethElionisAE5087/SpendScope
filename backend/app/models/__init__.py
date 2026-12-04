@@ -7,6 +7,7 @@ from app.models.income_source import IncomeSource
 from app.models.notification_preferences import NotificationPreferences
 from app.models.profile import UserFinancialProfile
 from app.models.refresh_token import RefreshToken
+from app.models.savings_goal import GoalContribution, SavingsGoal
 from app.models.transaction import Transaction
 from app.models.user import User
 
@@ -14,9 +15,11 @@ __all__ = [
     "Base",
     "Budget",
     "Category",
+    "GoalContribution",
     "IncomeSource",
     "NotificationPreferences",
     "RefreshToken",
+    "SavingsGoal",
     "TimestampMixin",
     "Transaction",
     "User",

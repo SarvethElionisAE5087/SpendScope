@@ -304,6 +304,8 @@ Budget "spent" is **computed**, never stored: `SUM(amount)` of non-deleted expen
 | note | varchar(200) | yes | |
 | deleted_at | timestamptz | yes | |
 
+Implemented in migration `0008_savings_goals` (T-302): `savings_goals_user_id_id_uq`, CHECKs on `target_amount`, `status` and `color`; `goal_contributions_user_id_goal_id_fk` (same owner), `goal_contributions_amount_ck` (`<> 0`) and a partial index on `(user_id, goal_id, contributed_on)`.
+
 Goal progress = `SUM(amount)` of non-deleted contributions. Contributions are separate from transactions in MVP so saving does not distort spending analytics; linking them to accounts comes with F-42.
 
 ### 4.11 recurring_rules (Phase 2)
