@@ -35,13 +35,8 @@ Future<FakeBackend> openIncome(
     tokenStore: session.store,
     platformBrightness: brightness,
   );
-  await tapAndSettle(
-    tester,
-    find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text('Income'),
-    ),
-  );
+  await openSection(tester, 'More');
+  await tapAndSettle(tester, find.widgetWithText(ListTile, 'Income sources'));
   return session.backend;
 }
 

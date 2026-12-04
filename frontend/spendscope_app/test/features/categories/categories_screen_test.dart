@@ -35,13 +35,8 @@ Future<FakeBackend> openCategories(
     tokenStore: session.store,
     platformBrightness: brightness,
   );
-  await tapAndSettle(
-    tester,
-    find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text('Categories'),
-    ),
-  );
+  await openSection(tester, 'More');
+  await tapAndSettle(tester, find.widgetWithText(ListTile, 'Categories'));
   return session.backend;
 }
 

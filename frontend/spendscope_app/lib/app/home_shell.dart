@@ -14,31 +14,56 @@ class HomeShell extends StatelessWidget {
   final Widget child;
 
   static const List<
-    ({String route, String label, IconData icon, IconData selected})
+    ({
+      String route,
+      String label,
+      IconData icon,
+      IconData selected,
+      List<String> also,
+    })
   >
   _sections = [
+    (
+      route: AppRoutes.dashboard,
+      label: 'Home',
+      icon: Icons.home_outlined,
+      selected: Icons.home,
+      also: [],
+    ),
     (
       route: AppRoutes.transactions,
       label: 'Transactions',
       icon: Icons.receipt_long_outlined,
       selected: Icons.receipt_long,
+      also: [],
     ),
     (
-      route: AppRoutes.categories,
-      label: 'Categories',
-      icon: Icons.category_outlined,
-      selected: Icons.category,
+      route: AppRoutes.budgets,
+      label: 'Budgets',
+      icon: Icons.account_balance_wallet_outlined,
+      selected: Icons.account_balance_wallet,
+      also: [],
     ),
     (
-      route: AppRoutes.incomeSources,
-      label: 'Income',
-      icon: Icons.payments_outlined,
-      selected: Icons.payments,
+      route: AppRoutes.goals,
+      label: 'Goals',
+      icon: Icons.savings_outlined,
+      selected: Icons.savings,
+      also: [],
+    ),
+    (
+      route: AppRoutes.more,
+      label: 'More',
+      icon: Icons.more_horiz,
+      selected: Icons.more_horiz,
+      also: [AppRoutes.categories, AppRoutes.incomeSources],
     ),
   ];
 
   int get _index {
-    final index = _sections.indexWhere((s) => location.startsWith(s.route));
+    final index = _sections.indexWhere(
+      (s) => [s.route, ...s.also].any(location.startsWith),
+    );
     return index < 0 ? 0 : index;
   }
 
@@ -49,20 +74,33 @@ class HomeShell extends StatelessWidget {
         MediaQuery.sizeOf(context).width < AppLayout.compactMaxWidth;
 
     if (compact) {
-      return Scaffold(
-        body: child,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: go,
-          destinations: [
-            for (final s in _sections)
-              NavigationDestination(
-                icon: Icon(s.icon),
-                selectedIcon: Icon(s.selected),
-                label: s.label,
-              ),
-          ],
-        ),
+      // Deliberately not a Scaffold: the section's own Scaffold is then the
+      // one that shows SnackBars, and it lifts its + button above them. With
+      // a Scaffold here as well, SnackBars appeared on this outer one and
+      // briefly covered the + button.
+      return Column(
+        children: [
+          Expanded(
+            // The navigation bar below takes the bottom system inset.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: child,
+            ),
+          ),
+          NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: go,
+            destinations: [
+              for (final s in _sections)
+                NavigationDestination(
+                  icon: Icon(s.icon),
+                  selectedIcon: Icon(s.selected),
+                  label: s.label,
+                ),
+            ],
+          ),
+        ],
       );
     }
     return Scaffold(

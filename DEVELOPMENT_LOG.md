@@ -19,7 +19,7 @@
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
-- M3 on `feature/m3-budgets`: T-301 budgets API (migration `0007`, not yet committed).
+- M3 on `feature/m3-budgets`: T-301 budgets API (`ece1a24`); T-302 goals (migration `0008`), T-303 analytics, and the Flutter T-305 dashboard and T-306 budgets/goals screens (not yet committed; not yet checked on a device).
 
 ### Pending
 
@@ -394,3 +394,30 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Concurrency test:** two database connections in two threads both pass the duplicate check before inserting; exactly one budget is created and the other request gets `409`.
 - **Isolation:** the T-205 self-check required the new routes and field, and they were added.
 - **Verification:** `pytest` 451 passed with no warnings; `ruff`, `mypy --strict` (88 files) and `alembic check` clean; migration 0007 applied to the development database.
+
+## 2026-12-04 – T-302 savings goals and T-303 analytics (backend)
+
+- T-301 committed as `ece1a24`. The owner pre-approved `fl_chart` for T-305.
+- **T-302** (`app/models/savings_goal.py`, migration `0008_savings_goals`, `goal_service.py`, `app/api/v1/goals.py`): goals with progress (saved, remaining, percent).
+  - **Contributions:** may be negative (a withdrawal), never zero, and cannot be dated in the future.
+  - **Removing a contribution:** soft delete (`DELETE …/contributions/{id}`, listed in the API spec, added after the first pass).
+  - **No overdrawing:** neither a withdrawal nor removing a deposit can take savings below zero; the goal row is locked during a contribution, so simultaneous withdrawals are checked one after the other.
+  - **Status:** automatic achieved/active; the user can pause, cancel or reactivate; a cancelled goal takes no contributions. Saving is not spending (D-17).
+- **T-303** (`analytics_service.py`, `app/api/v1/analytics.py`):
+  - **Dashboard:** totals, savings rate, spending by main category (sub-categories rolled up), budget status counts, active and achieved goals, 5 recent transactions.
+  - **Spending by category:** any inclusive date range.
+  - **Trend:** 1–24 months, zero-filled.
+- **Tests:** `tests/test_goals_api.py` and `tests/test_analytics_api.py` (the API example's figures in miniature, roll-up, empty months, defaults, invalid parameters, a second user sees nothing). The isolation self-check required the 6 goal routes; its path filling now handles routes with two IDs.
+- **Verification:** `pytest` 507 passed with no warnings; `ruff`, `mypy --strict` (99 files) and `alembic check` clean; migration 0008 applied to the development database.
+
+## 2026-12-04 – T-305 dashboard, T-306 budgets and goals screens (Flutter)
+
+- Added `fl_chart` 1.3.2 (pre-approved by the owner; it brings `equatable`). Only its candlestick chart, which SpendScope does not use, imports the deprecated `flutter/material.dart`.
+- **Navigation:** Home (dashboard), Transactions, Budgets, Goals, More (categories, income sources). The app now lands on the dashboard after sign-in (PRD §6 step 8); `/home/goals/{id}` is a full-screen goal page.
+- **T-305** (`lib/features/dashboard`): month switcher; income, expenses, net and savings rate; a donut chart and list of spending by main category; a six-month income/expense bar chart; budget status counts; goal progress; recent transactions; an "Add your first expense" empty state. Charts have text descriptions for screen readers, and every amount shown as text comes from `Money`.
+- **T-306** (`lib/features/budgets`, `lib/features/goals`):
+  - **Budgets:** per month, the overall budget and one per main expense category, with "On track / Near the limit / Over budget" in words as well as colour; add, edit, delete.
+  - **Goals:** goals with progress; add or edit a goal; a goal page to add money, withdraw, remove an entry, pause, cancel, reactivate or delete.
+- **Snackbar fix:** on phones the "Expense added" SnackBar was shown by the navigation shell's outer `Scaffold`, so it covered the transactions screen's + button for a moment. The phone shell is now a `Column` with the navigation bar, so the section's own `Scaffold` shows the SnackBar and moves its + button up. A test checks the button sits above the SnackBar.
+- Dashboard, budget and goal data are reloaded each time their screen opens (`autoDispose` providers), so new transactions show up without manual refresh.
+- **Verification:** `flutter analyze` clean; `flutter test` 144 passed (new: months, dashboard, budgets, goals; existing tests updated for the new navigation). Not yet checked on the Android emulator or Windows.

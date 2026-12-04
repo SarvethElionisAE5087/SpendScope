@@ -76,4 +76,19 @@ Future<void> expectAccessible(WidgetTester tester) async {
 }
 
 /// The signed-in home screen (the transaction list).
-Finder homeScreen() => find.widgetWithText(AppBar, 'Transactions');
+/// The first screen after signing in: the dashboard.
+Finder homeScreen() => find.widgetWithText(AppBar, 'Home');
+
+Finder transactionsScreen() => find.widgetWithText(AppBar, 'Transactions');
+
+/// Opens a section from the navigation bar (phones) or rail (wider windows).
+Future<void> openSection(WidgetTester tester, String label) {
+  final bar = find.byType(NavigationBar);
+  return tapAndSettle(
+    tester,
+    find.descendant(
+      of: bar.evaluate().isEmpty ? find.byType(NavigationRail) : bar,
+      matching: find.text(label),
+    ),
+  );
+}
