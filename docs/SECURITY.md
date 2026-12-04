@@ -167,7 +167,7 @@ Responses for another user's IDs are `404 Not Found`, identical to non-existent 
 - **Error handling:** generic messages; no stack traces, SQL, or internal IDs in responses. `request_id` for support.
 - **OpenAPI docs** (`/docs`, `/redoc`) disabled or protected in production.
 - **Dependencies:** versions are pinned in `requirements.txt` (runtime, since T-001), `requirements-dev.txt` (tools) and `pubspec.lock`. Run `pip-audit` and Dependabot once a remote exists. Transitive Python dependencies are not yet locked; consider a lock file (for example `pip-tools`) before deployment.
-- **Idempotency keys** prevent duplicate financial records on retries.
+- **Idempotency keys** prevent duplicate financial records on retries. Implemented for `POST /transactions` (T-204): a unique index on `(user_id, idempotency_key)` guarantees one transaction per key, even for simultaneous retries.
 - **Audit logging** of security events (login success/failure, refresh reuse, password change, account deletion, data export) without sensitive payloads. Password changes are logged since T-110, with the user ID only.
 
 ## 9. Financial information privacy

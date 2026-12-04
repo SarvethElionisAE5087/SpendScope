@@ -6,7 +6,7 @@
 | Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
 | Date | 2026-12-02 |
 | Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
-| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories` and `/income-sources`; the error format below and the `X-Request-ID` response header apply to every endpoint |
+| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` (not the CSV export); the error format below and the `X-Request-ID` response header apply to every endpoint |
 
 ## 1. Conventions
 
@@ -52,7 +52,7 @@ Content-Type: application/problem+json
 | 403 | `email_not_verified`, `ai_not_enabled` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (with an `Allow` header) |
-| 409 | `conflict`, `email_taken`, `duplicate_category`, `category_in_use`, `duplicate_income_source`, `duplicate_budget` |
+| 409 | `conflict`, `email_taken`, `duplicate_category`, `category_in_use`, `duplicate_income_source`, `idempotency_key_reused`, `duplicate_budget` |
 | 413 | `file_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `validation_error` |
@@ -124,11 +124,11 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| GET | `/transactions` | M | List with filters: `from`, `to`, `type`, `category_id`, `income_source_id`, `q`, `min_amount`, `max_amount`, `limit`, `cursor` |
-| POST | `/transactions` | M | Create |
-| GET | `/transactions/{id}` | M | Get |
-| PATCH | `/transactions/{id}` | M | Update |
-| DELETE | `/transactions/{id}` | M | Soft delete |
+| GET | `/transactions` | done | List with filters: `from`, `to`, `type`, `category_id`, `income_source_id`, `q`, `min_amount`, `max_amount`, `limit`, `cursor` |
+| POST | `/transactions` | done | Create |
+| GET | `/transactions/{id}` | done | Get |
+| PATCH | `/transactions/{id}` | done | Update |
+| DELETE | `/transactions/{id}` | done | Soft delete |
 | GET | `/transactions/export.csv?from=&to=` | M | CSV download |
 | GET | `/transactions/export.pdf?from=&to=` | 2 | PDF download |
 
@@ -474,6 +474,13 @@ Location: /api/v1/transactions/0193a1c0-1111-7abc-8def-001122334455
 
 Validation: `amount` > 0, ≤ 2 decimals, ≤ 999,999,999,999.99; `occurred_on` not more than 1 year in the future; `category_id` must belong to the user and match the type; `income_source_id` only for income. Unknown fields are rejected (`extra = "forbid"`).
 
+Implemented (T-204):
+
+- `currency` comes from the profile's base currency and `source` is always `manual`; neither is accepted in the body. `receipt_id` is not in responses yet (receipts are Phase 2).
+- An expense needs a category of kind expense; an income may have an income category and an income source. Choosing a deleted or archived category, or a deleted income source, is rejected (`422`, error on the field); a transaction whose category was archived later can still be edited. Another user's category or source is treated as unknown.
+- `Idempotency-Key` (optional, 8–64 letters, digits, `-` or `_`): a retry with the same key and the same body returns the original transaction (`201`, same body); the same key with a different body, or for a deleted transaction, returns `409 idempotency_key_reused`. Keys are per user. Simultaneous retries are settled by the unique index, so only one transaction is ever created.
+- `GET /api/v1/transactions/{id}` returns one transaction; `PATCH` changes only the fields sent (`null` clears `category_id`, `income_source_id`, `merchant`, `note` or `payment_method`), and the result must still be valid as a whole; `DELETE` soft-deletes (`204`). Another user's ID returns `404`.
+
 ### 3.7 List transactions
 
 ```http
@@ -490,6 +497,8 @@ GET /api/v1/transactions?from=2026-11-01&to=2026-11-30&type=expense&limit=2
   "totals": { "income": "0.00", "expense": "570.00" }
 }
 ```
+
+Implemented (T-204): items have the same shape as `GET /transactions/{id}`. Order: newest `occurred_on` first; within a day, the order they were added (this matches the index on `(user_id, occurred_on DESC, id)`). `from`/`to` are inclusive dates; `category_id` includes the category's sub-categories (D-25); `q` searches merchant and note, ignoring case, with `%` and `_` matched literally; `min_amount`/`max_amount` are decimal strings. `limit` is 1–200 (default 50). `next_cursor` is opaque; pass it back as `cursor` for the next page, and it is `null` on the last page. `totals` cover everything that matches the filters, not just the page. A start after the end, a minimum above the maximum or an invalid cursor returns `422`.
 
 ### 3.8 Create budget and read status
 

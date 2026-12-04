@@ -18,13 +18,13 @@
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
-- M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, not yet committed).
+- M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), and T-204 transactions API (not yet committed).
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
 - Write the terms of use and privacy notice (backlog **T-409**, M4). Registration records consent to version `draft-2026-12`, so the documents must exist, and the version must name them, before anyone outside the team signs up (DPDP Act).
-- Rest of M2: the transactions API (T-204, T-205) and the Flutter screens (T-206 – T-208).
+- Rest of M2: T-205 (isolation tests for every endpoint) and the Flutter screens (T-206 – T-208). Before verifying them on Windows, remind the owner about Visual Studio Build Tools (postponed on 2026-12-04).
 - Onboarding steps for income sources (the T-202 endpoints exist; the Flutter step can come with T-208) and a first budget (T-301).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
@@ -311,3 +311,21 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Category "in use"** now also covers live transactions: deleting such a category returns `409` with "Archive it instead to keep them in your history". In the database, the foreign key also stops a referenced category from being removed outright.
 - **Tests:** `tests/test_transactions_table.py` covers exact amounts and defaults, every CHECK constraint, other users' categories and sources rejected by the database, idempotency keys per user, one recurring occurrence, the largest MVP amount, cascade on user deletion and the partial, newest-first indexes. Also an API test for deleting a category that has transactions.
 - **Verification:** `pytest` 333 passed; `ruff`, `mypy --strict` (76 files) and `alembic check` clean.
+
+## 2026-12-04 – T-204 transactions API
+
+- T-203 committed as `8e85a18`. Owner postponed the Visual Studio Build Tools install; reminder recorded for the Windows check of the M2 Flutter screens.
+- **Endpoints** (`app/api/v1/transactions.py`, `app/services/transaction_service.py`, `app/repositories/transaction_repository.py`): `POST /transactions`, `GET /transactions` (filters, cursor pagination, totals), `GET`, `PATCH` and `DELETE /transactions/{id}`.
+- **Rules (service):**
+  - **Categories and sources:** an expense needs an expense category; income may have an income category and a source. A deleted or archived category, or a deleted source, cannot be chosen, but transactions already in a since-archived category stay editable.
+  - **Dates:** at most one year ahead.
+  - **Server-set fields:** currency from the profile; source always `manual`.
+  - **Updates:** checked as a whole transaction, so changing the type forces a matching category.
+- **Idempotency:** the same key and body return the original (`201`); a different body, or a deleted original, returns `409 idempotency_key_reused`. A simultaneous retry that loses the race on the unique index is answered like a retry.
+- **Listing:**
+  - **Order:** newest date first, then creation order within a day, matching the documented index.
+  - **Cursor:** an opaque base64 position; one extra row is fetched to know whether another page follows.
+  - **Totals:** cover the whole filtered set.
+  - **Filters:** a category filter includes its sub-categories; text search escapes `%` and `_`.
+- **Tests:** `tests/test_transactions_api.py` (50): create, currency from the profile, every validation rule, type/category/source fit, archived and deleted references, other users' references, idempotency (retry, conflict, deleted, per user, malformed keys), get, order and totals, pages without gaps or repeats, every filter, invalid parameters, partial updates, type changes, editing in an archived category, delete (and the category becoming deletable), two-user isolation.
+- **Verification:** `pytest` 388 passed; `ruff`, `mypy --strict` (81 files) and `alembic check` clean.

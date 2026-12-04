@@ -145,3 +145,10 @@ MoneyInput = Annotated[
 ]
 # An amount of money in a response: always a string with 2 decimals, such as "1250.50".
 MoneyOutput = Annotated[Decimal, PlainSerializer(lambda value: f"{value:.2f}", return_type=str)]
+
+# Free text that may span lines, up to 500 characters (transaction notes).
+NoteText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
+    AfterValidator(_reject_control_characters_except_line_breaks),
+]
