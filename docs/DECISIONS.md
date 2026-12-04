@@ -39,6 +39,8 @@ Changing an approved decision needs a new entry (or a dated update to the entry)
 | D-14 | MVP scope (approved 2026-12-02) | As in [PRD.md §4A](PRD.md#a-initial-mvp): recurring entries, OCR, PDF, email and AI follow in Phase 2. | Smallest product usable every day; Phase 2 builds on a stable core. Alternative considered: pull recurring transactions into the MVP. |
 | D-16 | PostgreSQL Row-Level Security (approved 2026-12-02) | Not in the MVP; rely on user-scoped repositories and composite same-owner foreign keys. Revisit before public release. | Adds complexity to every connection; the schema already supports adding it later. Alternative considered: enable RLS from day one. |
 | D-17 | Savings contributions (approved 2026-12-02) | Separate `goal_contributions` table in the MVP. | Saving does not distort spending analytics; accounts/transfers (F-42) come later. Alternative considered: model savings as transfers. |
+| D-24 | Deleting a category that is in use (approved 2026-12-04) | Refuse with `409 category_in_use` and suggest archiving; never archive automatically. "In use" means it has sub-categories, transactions or budgets. | The user stays in control of what changes; archiving keeps history and hides the category from pickers. Alternative considered: archive automatically on delete (the earlier PRD FR-05 wording). |
+| D-25 | Sub-category depth (approved 2026-12-04) | One level: a sub-category's parent is a top-level category of the same kind. | Category totals and budget roll-ups never count an amount twice, and pickers stay simple. Alternative considered: any depth. |
 
 ## 2. Approved directions with recommended details
 
@@ -83,3 +85,4 @@ Criteria to use when these are decided: data-processing terms (no training on cu
 | 2026-11-30 | Created from the product owner's review. Approved D-01 – D-07, D-18, D-21, D-22, D-23. Set directions for D-19 and D-20. Deferred D-09 – D-12. India proposed for D-15. |
 | 2026-12-02 | Product owner approved D-15: India as the primary market with the proposed defaults (INR, en-IN, Asia/Kolkata, India-relevant default categories, DPDP Act 2023 privacy baseline). |
 | 2026-12-02 | Product owner approved the previously proposed D-08, D-13, D-14, D-16 and D-17 unchanged. |
+| 2026-12-04 | Product owner approved D-24 (an in-use category cannot be deleted; archive instead) and D-25 (one level of sub-categories), both as implemented in T-201. PRD FR-05 aligned with D-24. |

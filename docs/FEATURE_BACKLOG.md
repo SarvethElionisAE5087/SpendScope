@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete on `feature/m1-accounts` (T-101 – T-110, plus the consent record, migration 0003) and ready to merge into `main`. M2 (core tracking) is next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-02):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is in progress on `feature/m2-tracking`: T-201 and T-202 done; T-203 (transactions model) next. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -84,8 +84,8 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 | ID | Item | Pri | Size |
 |---|---|---|---|
-| T-201 | Categories CRUD with archive rule | P0 | S |
-| T-202 | Income sources CRUD | P0 | S |
+| T-201 | Categories CRUD with archive rule (**done** 2026-12-02; see API_DOCUMENTATION.md §3.5a) | P0 | S |
+| T-202 | Income sources CRUD (**done** 2026-12-02: migration `0005_income_sources`; see API_DOCUMENTATION.md §3.5b) | P0 | S |
 | T-203 | Transactions model, composite FKs, indexes | P0 | S |
 | T-204 | Transactions CRUD, filters, cursor pagination, idempotency key | P0 | M |
 | T-205 | Two-user isolation tests for every endpoint | P0 | S |
@@ -116,6 +116,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-406 | Windows packaging (MSIX) | P1 | S |
 | T-407 | Privacy notice and terms screens | P0 | S |
 | T-408 | Accessibility and responsive layout pass | P1 | S |
+| T-409 | Write the terms of use and privacy notice (DPDP Act 2023 notice: what is collected, why, retention, rights, grievance contact). Registration records consent to `draft-2026-12` (`currentTermsVersion` in `features/auth/data/auth_api.dart`); publish the documents under a real version, show them from T-407's screens, and ask accounts that accepted an older version to accept the new one. **Must be done before any user outside the team signs up.** | P0 | S |
 
 ### Phase 2
 
@@ -175,5 +176,6 @@ Environment status verified on 2026-12-02. Setup history and machine-specific pa
 | Visual Studio with "Desktop development with C++" | Flutter Windows builds | **Not installed** (`flutter doctor`, 2026-12-02); install needs owner approval |
 | PostgreSQL (local) | T-003, T-004, T-007 and all DB work | Done: PostgreSQL 18.7 at `C:\PostgreSQL\18`, localhost only; databases `spendscope` and `spendscope_test`. Windows service registration needs one elevated command (DEVELOPMENT_LOG.md) |
 | Primary market confirmation (D-15) | Default currency/locale/time zone, default categories, privacy baseline | Done: India approved 2026-12-02 (INR, en-IN, Asia/Kolkata) |
+| Terms of use and privacy notice (T-409) | **Any sign-up by someone outside the team** | Not written. The app records consent to the placeholder version `draft-2026-12`; that consent is not meaningful until the documents exist (DPDP Act) |
 | Outstanding decisions | Various | See [DECISIONS.md](DECISIONS.md) §3 and §4 |
 | AI, OCR, email and hosting providers | M4 hosting, M5–M8 | Deliberately deferred; provider-independent interfaces kept |

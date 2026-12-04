@@ -180,6 +180,8 @@ Implemented with `user_financial_profiles` (§4.2) and `notification_preferences
 | is_active | boolean | no | default true |
 | deleted_at | timestamptz | yes | |
 
+Implemented in migration `0005_income_sources` (T-202): `income_sources_user_id_id_uq` (target of same-owner foreign keys), `income_sources_user_id_name_uq` (partial, case-insensitive) and CHECK constraints on `kind`, `expected_frequency`, `expected_amount > 0` and `pay_day`. Money columns are declared as `Decimal` in the models, which the model base maps to `NUMERIC(19,4)`.
+
 ### 4.6 categories
 
 | Column | Type | Null | Notes |
@@ -202,7 +204,8 @@ Implemented in M1 (T-107, migration `0004_categories`), earlier than the other M
 
 - Constraints: `categories_user_id_id_uq` (target of same-owner foreign keys), `categories_user_id_parent_id_fk` (a parent must belong to the same user), `categories_user_id_kind_name_uq` (the partial, case-insensitive unique name index), `categories_kind_ck`, `categories_color_ck` (`#RRGGBB` in upper case, one spelling per colour) and `categories_not_own_parent_ck`.
 - The defaults are created in the same transaction as the account, with `is_default = true` and `sort_order` following the list above (0 = first, separately per kind). Their Material icon names and colours are defined in `backend/app/services/category_service.py`; a test checks that its names match this list.
-- Accounts created before migration 0004 get no categories (there were none). The database does not check that a sub-category has the same kind as its parent; that rule belongs in the categories service (T-201).
+- Accounts created before migration 0004 get no categories (there were none). The database does not check that a sub-category has the same kind as its parent; the categories service does (T-201).
+- API rules (T-201, `backend/app/services/category_service.py`): a parent must be one of the user's live, unarchived, top-level categories of the same kind, so there is one level of sub-categories (D-25). The kind and parent cannot change after creation. A category with live sub-categories cannot be deleted (`409 category_in_use`, D-24); transactions and budgets join that check with T-204 and T-301.
 
 ### 4.7 transactions
 
@@ -454,7 +457,7 @@ class Transaction(Base):
 ## 7. Migrations
 
 - Alembic with autogenerate, reviewed by hand; one migration per feature PR. Revision files use sequential IDs and are named `<rev-id>_<slug>.py`, for example `alembic revision --autogenerate --rev-id 0001 -m "mvp core"` creates `0001_mvp_core.py`.
-- MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), `0003_users_terms_consent` (M1, done), `0004_categories` (M1, done; needed for the default categories at registration), then income_sources and transactions (M2), budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
+- MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), `0003_users_terms_consent` (M1, done), `0004_categories` (M1, done; needed for the default categories at registration), `0005_income_sources` (M2, done), then transactions (M2), budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
 - Later migrations add auth_tokens, recurring_rules, receipts, notifications, email_outbox, ai_conversations, ai_messages. (`transactions.recurring_rule_id` FK is added with recurring_rules.)
 - Data seeding (default categories) is application code run at registration, not a migration.
 

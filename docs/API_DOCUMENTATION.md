@@ -6,7 +6,7 @@
 | Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
 | Date | 2026-12-02 |
 | Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
-| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, and `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout`, `/logout-all`; the error format below and the `X-Request-ID` response header apply to every endpoint |
+| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories` and `/income-sources`; the error format below and the `X-Request-ID` response header apply to every endpoint |
 
 ## 1. Conventions
 
@@ -52,7 +52,7 @@ Content-Type: application/problem+json
 | 403 | `email_not_verified`, `ai_not_enabled` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (with an `Allow` header) |
-| 409 | `conflict`, `email_taken`, `duplicate_budget` |
+| 409 | `conflict`, `email_taken`, `duplicate_category`, `category_in_use`, `duplicate_income_source`, `duplicate_budget` |
 | 413 | `file_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `validation_error` |
@@ -106,19 +106,19 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| GET | `/income-sources` | M | List |
-| POST | `/income-sources` | M | Create |
-| PATCH | `/income-sources/{id}` | M | Update |
-| DELETE | `/income-sources/{id}` | M | Soft delete |
+| GET | `/income-sources` | done | List |
+| POST | `/income-sources` | done | Create |
+| PATCH | `/income-sources/{id}` | done | Update |
+| DELETE | `/income-sources/{id}` | done | Soft delete |
 
 ### Categories
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| GET | `/categories?kind=expense&include_archived=false` | M | List |
-| POST | `/categories` | M | Create |
-| PATCH | `/categories/{id}` | M | Rename, recolour, archive, reorder |
-| DELETE | `/categories/{id}` | M | Deletes if unused, otherwise `409` suggesting archive |
+| GET | `/categories?kind=expense&include_archived=false` | done | List |
+| POST | `/categories` | done | Create |
+| PATCH | `/categories/{id}` | done | Rename, recolour, archive, reorder |
+| DELETE | `/categories/{id}` | done | Deletes if unused, otherwise `409` suggesting archive |
 
 ### Transactions
 
@@ -378,6 +378,58 @@ Validation (`422 validation_failed` with field errors; nothing is saved):
 - `first_name`, `last_name`, `occupation`: 1–100 characters. `financial_goals_note`: up to 1,000 characters, line breaks allowed. Text is trimmed and control characters are rejected.
 - `date_of_birth`: a date from 1900-01-01 up to today. `employment_type`: `salaried`, `self_employed`, `student`, `retired` or `other`. `household_size`: 1–50. `dependents`: 0–50.
 - `ai_assistant_enabled` cannot be set here: it changes only through the AI assistant's consent flow (SECURITY.md §10). Unknown fields are rejected.
+
+### 3.5a Categories
+
+```http
+GET /api/v1/categories?kind=expense&include_archived=false
+```
+
+```json
+{
+  "items": [
+    { "id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "name": "Groceries", "kind": "expense", "parent_id": null,
+      "icon": "shopping_cart", "color": "#4CAF50", "is_default": true, "is_archived": false, "sort_order": 1 }
+  ]
+}
+```
+
+```http
+POST /api/v1/categories
+{ "name": "Pets", "kind": "expense", "icon": "pets", "color": "#ff9800" }
+```
+
+`201` with the category. Implemented (T-201):
+
+- `GET` lists live categories in display order (expense, then income; by `sort_order`, then name). `kind` filters; archived categories appear only with `include_archived=true`.
+- `name`: 1–60 characters, trimmed, no control characters, unique per kind ignoring case (`409 duplicate_category`). `color`: `#RRGGBB`, stored in upper case. `icon`: a Material icon name such as `restaurant`. A new category goes last in its kind.
+- `parent_id` (optional) makes a sub-category. The parent must be one of the user's live, unarchived, top-level categories of the same kind; otherwise `422` with an error on `parent_id`. There is one level of sub-categories (D-25), so totals never count a category twice.
+- `PATCH /api/v1/categories/{id}` changes `name`, `icon`, `color`, `is_archived` or `sort_order`; `null` clears the icon or colour. The kind and parent cannot change, because transactions and budgets rely on them. Default categories (`is_default`) can be edited like any other (D-04).
+- `DELETE /api/v1/categories/{id}` returns `204` and soft-deletes the category, freeing its name. A category still in use returns `409 category_in_use` with a suggestion to archive it. Today "in use" means it has sub-categories; transactions and budgets join the check with T-204 and T-301. The user chooses whether to archive; nothing is archived automatically (D-24, PRD FR-05).
+- Another user's category ID returns `404 not_found`, like a missing one.
+
+### 3.5b Income sources
+
+```http
+POST /api/v1/income-sources
+{ "name": "Day job", "kind": "salary", "expected_amount": "45000.00", "expected_frequency": "monthly", "pay_day": 28 }
+```
+
+`201` with the income source:
+
+```json
+{ "id": "0193a1b2-9000-7aa1-8c11-2b3c4d5e6f80", "name": "Day job", "kind": "salary", "expected_amount": "45000.00",
+  "expected_frequency": "monthly", "pay_day": 28, "is_active": true }
+```
+
+Implemented (T-202):
+
+- Only `name` (1–100 characters, unique ignoring case, `409 duplicate_income_source`) and `kind` (`salary`, `freelance`, `business`, `investment`, `rental`, `gift`, `other`) are required. Nothing about amounts is required (D-20).
+- `expected_amount` is a decimal **string** with at most 2 decimals, greater than 0 and at most `999999999999.99`, in the user's base currency; JSON numbers are rejected. Responses always show 2 decimals. `expected_frequency`: `weekly`, `monthly`, `yearly` or `irregular`. `pay_day`: 1–31.
+- `GET /api/v1/income-sources` lists live sources, active ones first, then by name.
+- `PATCH /api/v1/income-sources/{id}` changes only the fields sent; `null` clears the amount, frequency or pay day. Setting `is_active` to false keeps a past source for history.
+- `DELETE /api/v1/income-sources/{id}` returns `204` and soft-deletes the source, freeing its name.
+- Another user's source ID returns `404 not_found`.
 
 ### 3.6 Create transaction
 

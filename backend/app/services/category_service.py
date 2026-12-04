@@ -1,16 +1,29 @@
-"""Categories (docs/DATABASE.md §4.6). T-107: the default set copied to every new user.
+"""Categories (docs/DATABASE.md §4.6): the default set (T-107) and managing them (T-201).
 
-Each user gets their own copies (decision D-04): there are no shared rows, and users can
-rename, recolour or archive the defaults like any category they create.
+Each user gets their own copies of the defaults (decision D-04): there are no shared rows,
+and users can rename, recolour or archive the defaults like any category they create.
+
+Rules the database does not enforce are checked here:
+- A sub-category's parent is a live, unarchived, top-level category of the same kind, so a
+  category is never counted twice in totals (one level of sub-categories, decision D-25).
+- A category that is still used cannot be deleted: the user archives it instead, nothing is
+  archived automatically (decision D-24). Today "used" means it has sub-categories;
+  transactions and budgets join this check with T-204 and T-301.
 """
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.models import Category
 from app.repositories import category_repository
+
+_NAME_UNIQUE_INDEX = "categories_user_id_kind_name_uq"
 
 
 @dataclass(frozen=True)
@@ -76,3 +89,119 @@ def create_default_categories(db: Session, user_id: uuid.UUID) -> list[Category]
     ]
     category_repository.add_all(db, categories)
     return categories
+
+
+def _not_found() -> NotFoundError:
+    # Also for other users' categories, so their IDs reveal nothing (docs/DATABASE.md §3).
+    return NotFoundError("Category not found.")
+
+
+def _duplicate_name(kind: str) -> ConflictError:
+    return ConflictError(
+        f"You already have an {kind} category with this name.", code="duplicate_category"
+    )
+
+
+def _invalid_parent(message: str) -> ValidationFailedError:
+    return ValidationFailedError(message, errors=[{"field": "parent_id", "message": message}])
+
+
+def _flush_or_duplicate(db: Session, kind: str) -> None:
+    """Write pending changes; a name clash found by the database becomes a 409."""
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        if _NAME_UNIQUE_INDEX in str(exc.orig):
+            raise _duplicate_name(kind) from exc
+        raise
+
+
+def get_category(db: Session, user_id: uuid.UUID, category_id: uuid.UUID) -> Category:
+    category = category_repository.get(db, user_id, category_id)
+    if category is None:
+        raise _not_found()
+    return category
+
+
+def list_categories(
+    db: Session, user_id: uuid.UUID, *, kind: str | None, include_archived: bool
+) -> list[Category]:
+    return category_repository.list_for_user(
+        db, user_id, kind=kind, include_archived=include_archived
+    )
+
+
+def create_category(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    name: str,
+    kind: str,
+    parent_id: uuid.UUID | None,
+    icon: str | None,
+    color: str | None,
+) -> Category:
+    if parent_id is not None:
+        parent = category_repository.get(db, user_id, parent_id)
+        if parent is None:
+            raise _invalid_parent("Choose one of your categories as the parent.")
+        if parent.kind != kind:
+            raise _invalid_parent("A sub-category must have the same kind as its parent.")
+        if parent.parent_id is not None:
+            raise _invalid_parent("A sub-category cannot have sub-categories of its own.")
+        if parent.is_archived:
+            raise _invalid_parent("The parent category is archived.")
+    if category_repository.name_taken(db, user_id, kind, name):
+        raise _duplicate_name(kind)
+
+    category = Category(
+        user_id=user_id,
+        name=name,
+        kind=kind,
+        parent_id=parent_id,
+        icon=icon,
+        color=color,
+        sort_order=category_repository.next_sort_order(db, user_id, kind),
+    )
+    db.add(category)
+    _flush_or_duplicate(db, kind)
+    db.commit()
+    return category
+
+
+# Fields a category update may change (kind and parent are fixed once created).
+EDITABLE_FIELDS = frozenset({"name", "icon", "color", "is_archived", "sort_order"})
+
+
+def update_category(
+    db: Session, user_id: uuid.UUID, category_id: uuid.UUID, changes: Mapping[str, object]
+) -> Category:
+    """Apply the given fields only; None clears the icon or colour."""
+    unknown = set(changes) - EDITABLE_FIELDS
+    if unknown:  # the request schema already prevents this; never update other columns
+        raise ValueError(f"not editable: {sorted(unknown)}")
+    category = get_category(db, user_id, category_id)
+    new_name = changes.get("name")
+    if isinstance(new_name, str) and category_repository.name_taken(
+        db, user_id, category.kind, new_name, exclude_id=category.id
+    ):
+        raise _duplicate_name(category.kind)
+    for field, value in changes.items():
+        setattr(category, field, value)
+    _flush_or_duplicate(db, category.kind)
+    db.commit()
+    return category
+
+
+def delete_category(db: Session, user_id: uuid.UUID, category_id: uuid.UUID) -> None:
+    """Soft-delete an unused category (docs/DATABASE.md §1); its name becomes free again."""
+    category = get_category(db, user_id, category_id)
+    if category_repository.has_live_children(db, user_id, category.id):
+        raise ConflictError(
+            "This category has sub-categories. Archive it instead, or delete its "
+            "sub-categories first.",
+            code="category_in_use",
+        )
+    category.deleted_at = datetime.now(UTC)
+    db.commit()

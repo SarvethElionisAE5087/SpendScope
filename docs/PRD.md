@@ -145,7 +145,7 @@ Built after the MVP is stable and in use.
 | FR-02 | Access tokens expire after 15 minutes; refresh tokens after 30 days and rotate on every use. |
 | FR-03 | All amounts are positive decimals with at most 2 fractional digits for MVP currencies; the transaction type gives the direction. |
 | FR-04 | A transaction belongs to exactly one user and references a category owned by the same user. |
-| FR-05 | Deleting a category that has transactions archives it instead of deleting it. |
+| FR-05 | A category that is in use (it has sub-categories, transactions or budgets) cannot be deleted; the app explains why and offers to archive it instead. Nothing is archived without the user choosing it (D-24). |
 | FR-06 | Budgets are calendar-month budgets: calculated from expense transactions in the budget's category whose local date falls in that calendar month. Only one budget per category per month (and one overall budget per month) can exist; the database enforces this. |
 | FR-07 | Savings goal progress equals the sum of its contributions. |
 | FR-08 | Lists are paginated (default 50, max 200). |

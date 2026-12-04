@@ -6,9 +6,10 @@ migrations can refer to them reliably.
 """
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, ClassVar
 
-from sqlalchemy import DateTime, MetaData, func
+from sqlalchemy import DateTime, MetaData, Numeric, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMING_CONVENTION = {
@@ -22,8 +23,12 @@ NAMING_CONVENTION = {
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
-    # Every datetime column is TIMESTAMPTZ: moments are stored in UTC (docs/DATABASE.md §1).
-    type_annotation_map: ClassVar[dict[Any, Any]] = {datetime: DateTime(timezone=True)}
+    # Every datetime column is TIMESTAMPTZ: moments are stored in UTC. Every Decimal column is
+    # money, NUMERIC(19,4); never a float type (docs/DATABASE.md §1).
+    type_annotation_map: ClassVar[dict[Any, Any]] = {
+        datetime: DateTime(timezone=True),
+        Decimal: Numeric(19, 4),
+    }
 
 
 class TimestampMixin:

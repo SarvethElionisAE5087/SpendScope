@@ -1,14 +1,15 @@
-"""Field types and validators shared by request schemas (docs/SECURITY.md §7)."""
+"""Field types and validators shared by request and response schemas (docs/SECURITY.md §7)."""
 
 import re
 import unicodedata
 from collections.abc import Callable
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from functools import cache
 from typing import Annotated
 from zoneinfo import available_timezones
 
-from pydantic import AfterValidator, StringConstraints
+from pydantic import AfterValidator, BeforeValidator, Field, PlainSerializer, StringConstraints
 
 # Line breaks and tabs are allowed in multi-line text; other control characters are not.
 _MULTILINE_ALLOWED = {"\n", "\r", "\t"}
@@ -58,6 +59,25 @@ def _upper_case_code(length: int, example: str) -> Callable[[str], str]:
     return validate
 
 
+def _hex_color(value: str) -> str:
+    """Upper-case "#rrggbb"; only ASCII hex digits (see _upper_case_code for why ASCII)."""
+    color = value.upper()
+    if not value.isascii() or not re.fullmatch(r"#[0-9A-F]{6}", color):
+        raise ValueError("must be a colour like #4CAF50")
+    return color
+
+
+def _decimal_string(value: object) -> object:
+    """Money arrives as a decimal string such as "1250.50", never a JSON number.
+
+    A JSON number would be read as a binary float first (0.1 + 0.2 != 0.3), so the API
+    accepts strings only (docs/API_DOCUMENTATION.md §1).
+    """
+    if not isinstance(value, str):
+        raise ValueError('must be a decimal string such as "1250.50"')
+    return value
+
+
 def _plausible_birth_date(value: date) -> date:
     if not date(1900, 1, 1) <= value <= datetime.now(UTC).date():
         raise ValueError("must be a past date after 1900-01-01")
@@ -101,3 +121,27 @@ LocaleTag = Annotated[
     ),
 ]
 BirthDate = Annotated[date, AfterValidator(_plausible_birth_date)]
+
+# Category names (docs/DATABASE.md §4.6): trimmed, 1-60 characters, no control characters.
+CategoryName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=60),
+    AfterValidator(reject_control_characters),
+]
+# A Material icon name such as "restaurant"; the app maps names to icons.
+IconName = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z][a-z0-9_]{0,39}$")
+]
+# "#RRGGBB", stored in upper case.
+HexColor = Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(_hex_color)]
+
+# Largest amount accepted in the MVP (docs/API_DOCUMENTATION.md §3.6).
+MAX_AMOUNT = Decimal("999999999999.99")
+# A positive amount of money in a request: a decimal string with at most 2 decimals.
+MoneyInput = Annotated[
+    Decimal,
+    BeforeValidator(_decimal_string),
+    Field(gt=0, le=MAX_AMOUNT, decimal_places=2),
+]
+# An amount of money in a response: always a string with 2 decimals, such as "1250.50".
+MoneyOutput = Annotated[Decimal, PlainSerializer(lambda value: f"{value:.2f}", return_type=str)]

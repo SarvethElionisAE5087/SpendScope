@@ -17,15 +17,15 @@
 - Planning documents and decision record in `docs/`; all decisions except the deferred providers (D-09 – D-12) are approved.
 - M0 Flutter work: T-010 (project with Android and Windows targets), T-011 (app shell), T-013 (welcome screen and auth placeholders).
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
-- M1 on `feature/m1-accounts`: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (not yet committed) are done. M1 is complete.
+- M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
+- M2 on `feature/m2-tracking`: T-201 categories and T-202 income sources (migration `0005`), not yet committed.
 
 ### Pending
 
 - CI (T-008) once a GitHub remote exists, and the Dart `Money` type (T-012).
-- Merge `feature/m1-accounts` into `main`.
-- Run the app on the emulator against the local backend (needs Windows Developer Mode, see Known issues).
-- Write the terms of use and privacy notice. Registration records consent to version `draft-2026-12`, so the documents must exist, and the version must name them, before anyone outside the team signs up (DPDP Act).
-- Onboarding steps for income sources and a first budget, with T-202 and T-301.
+- Write the terms of use and privacy notice (backlog **T-409**, M4). Registration records consent to version `draft-2026-12`, so the documents must exist, and the version must name them, before anyone outside the team signs up (DPDP Act).
+- Rest of M2: transactions (T-203 – T-205) and the Flutter screens (T-206 – T-208).
+- Onboarding steps for income sources (the T-202 endpoints exist; the Flutter step can come with T-208) and a first budget (T-301).
 - Windows desktop build and visual check once Visual Studio with the C++ workload is installed (needs owner approval).
 
 ### Known issues
@@ -36,7 +36,7 @@
 - Python runtime dependencies are pinned, but their own dependencies are not locked yet (consider `pip-tools` before deployment).
 - Before any release: replace the default Flutter launcher icon, change the `com.example.spendscope_app` application ID, and update the product name in `windows/runner/Runner.rc`.
 - The light/dark theme choice is not saved between app launches (needs a preferences store).
-- Building the app on Windows needs Developer Mode since the first plugin (`flutter_secure_storage`, T-108): Flutter links plugin code with symbolic links. `flutter analyze` and `flutter test` work without it.
+- Windows Developer Mode is off. Adding the first plugin (`flutter_secure_storage`, T-108) failed at Flutter's symbolic-link step, but afterwards `flutter pub get` and the Android debug build worked without it. Windows builds, and possibly adding further plugins, need Developer Mode.
 - Unused copies that can be deleted by the owner: the old Android SDK at `%LOCALAPPDATA%\Android\sdk` (4.3 GB), a second Flutter SDK at `%USERPROFILE%\OneDrive\Documents\flutter`, `C:\flutter_windows_3.50.1-stable.zip`, and `%USERPROFILE%\Downloads\postgresql-18.7-2-windows-x64-binaries.zip` (already extracted).
 
 ## 2026-11-29 – Initial scaffold
@@ -262,3 +262,36 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Onboarding screen:** two Flutter crashes in the new code. The progress bar was given a text accessibility value where a number is required, and the profile retry button called `setState` with a closure returning a Future.
 - **Tests:** Flutter 80 (unit tests for errors, token refresh and the interceptor; router guard; widget tests for login, registration, session restore and logout, onboarding and change password; accessibility checks in both themes). Backend 241 (`tests/test_auth_change_password.py` and the logout cache test).
 - **Verification:** `flutter analyze` no issues; `dart format` clean; `flutter test` 80 passed. Backend: `pytest` 241 passed; `ruff format --check`, `ruff check`, `mypy --strict` (65 files) and `alembic check` clean. Not yet run on the emulator: building needs Developer Mode.
+
+## 2026-12-02 – M1 merged and verified on the Android emulator
+
+- T-108 – T-110 committed as `d593b73`. The first attempt wrote the commit message with a UTF-8 byte-order mark (Windows PowerShell 5.1 `Out-File -Encoding utf8`); the unpushed commit was amended with the same files and an ASCII message. Commit messages are now written without a BOM.
+- `feature/m1-accounts` fast-forwarded into `main` (as M0 was) and deleted.
+- **Emulator run** (debug APK with `API_BASE_URL=http://10.0.2.2:8000`, backend on `127.0.0.1:8000`, `Medium_Phone_API_37.0` in portrait):
+  - **Build:** Developer Mode was not needed for the Android build. Gradle installed CMake 3.22.1 into `C:\Android\Sdk` by itself, under the SDK licence already accepted.
+  - **Steps:** welcome, empty-form validation, registration, both onboarding steps, dashboard, restart with the saved session, change password, logout, the old password refused, the new password accepted.
+  - **Database after the run:** consent record `draft-2026-12`, an Argon2id hash, 25 default categories, profile values saved, the refresh token rotated on restart, other sessions revoked on password change, the session revoked on logout.
+  - **Server log:** no passwords, tokens or email addresses.
+- **Test account** in the development database: `e2e-m1@example.test`. Its password is `TEST_PASSWORD` in `backend/tests/factories.py` (changed from `STRONG_PASSWORD` in `backend/tests/auth_support.py` during the run).
+- **Found on the device and fixed on `feature/m2-tracking`:**
+  - **Errors stayed visible:** after a failed submit, field errors stayed until the next submit. Forms now use `AutovalidateMode.onUserInteractionIfError`, and a widget test covers it.
+  - **Misaligned error:** the terms checkbox error was indented differently from the other errors.
+- **Not an app problem:** pressing Enter between fields only worked when the scripted keystrokes had short pauses; with pauses, Enter moved to the next field and submitted the form as designed.
+- Screenshots were kept in the session's temporary folder, not in the repository.
+
+## 2026-12-02 – M2 started: T-201 categories and T-202 income sources
+
+- New branch `feature/m2-tracking` from `main`. Backlog: **T-409** (write the terms of use and privacy notice) added to M4, and the blockers table lists it as a gate for any sign-up outside the team.
+- **T-201** (`/api/v1/categories`): list (by kind, archived on request), create, update (name, icon, colour, archive, order), delete.
+  - **Sub-categories:** one level; the parent must be one of the user's live, unarchived, top-level categories of the same kind.
+  - **Fixed after creation:** the kind and the parent.
+  - **Delete:** soft. A category in use returns `409 category_in_use`. "In use" means it has sub-categories until transactions and budgets exist.
+  - **Names:** unique per kind ignoring case (`409 duplicate_category`).
+  - **Owner decisions (2026-12-04):** D-24, an in-use category is refused with 409 and the user is asked to archive it (PRD FR-05 aligned); D-25, one level of sub-categories.
+- **T-202** (`/api/v1/income-sources`, migration `0005_income_sources`): only a name and kind are required.
+  - **Amounts:** decimal strings with at most 2 decimals (JSON numbers rejected), returned with exactly 2.
+  - **Other fields:** frequency and pay day are optional.
+  - **Delete:** soft, freeing the name.
+- **Shared:** field types for names, icons, colours and money in `app/schemas/common.py`; the model base maps `Decimal` to `NUMERIC(19,4)`.
+- **Tests:** `tests/test_categories_api.py` and `tests/test_income_sources_api.py` (validation, duplicates, sub-category rules, archive and delete rules, money format, two-user isolation, database constraints, schema choices matching the constraints). The route-protection test covers the 8 new routes automatically.
+- **Verification:** backend `pytest` 313 passed, `ruff`, `mypy --strict` (74 files) and `alembic check` clean; migration 0005 applied to the development database. Flutter: `flutter analyze` clean, `flutter test` 81 passed.
