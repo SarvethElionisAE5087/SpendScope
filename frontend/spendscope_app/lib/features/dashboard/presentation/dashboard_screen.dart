@@ -169,7 +169,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         '${money(goal.target)}',
                       ),
                       const SizedBox(height: 6),
-                      StatusProgress(percent: goal.percent, status: 'active'),
+                      StatusProgress(
+                        percent: goal.percent,
+                        status: goal.status,
+                      ),
                     ],
                   ),
                 ),

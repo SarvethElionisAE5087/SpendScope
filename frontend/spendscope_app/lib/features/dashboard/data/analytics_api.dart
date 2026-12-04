@@ -38,6 +38,7 @@ class GoalProgress {
     required this.saved,
     required this.target,
     required this.percent,
+    required this.status,
   });
 
   factory GoalProgress.fromJson(Map<String, dynamic> json) => GoalProgress(
@@ -46,6 +47,7 @@ class GoalProgress {
     saved: json['saved'] as String,
     target: json['target'] as String,
     percent: json['percent'] as String,
+    status: json['status'] as String,
   );
 
   final String id;
@@ -53,6 +55,9 @@ class GoalProgress {
   final String saved;
   final String target;
   final String percent;
+
+  /// `active` or `achieved`: the dashboard leaves out paused and cancelled.
+  final String status;
 }
 
 class RecentTransaction {

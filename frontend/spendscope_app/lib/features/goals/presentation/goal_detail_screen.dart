@@ -8,7 +8,6 @@ import 'package:spendscope_app/core/layout/app_layout.dart';
 import 'package:spendscope_app/core/money/money.dart';
 import 'package:spendscope_app/core/network/api_exception.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
-import 'package:spendscope_app/core/widgets/form_page.dart';
 import 'package:spendscope_app/core/widgets/status_progress.dart';
 import 'package:spendscope_app/features/dashboard/data/analytics_api.dart';
 import 'package:spendscope_app/features/goals/data/goals_api.dart';
@@ -116,48 +115,68 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
       future: _data,
       builder: (context, snapshot) {
         final goal = snapshot.data?.$1;
-        return FormPage(
-          title: goal?.name ?? 'Goal',
-          maxWidth: AppLayout.singleColumnMaxWidth,
-          leading: BackButton(onPressed: () => context.go(AppRoutes.goals)),
-          actions: [
-            if (goal != null)
-              PopupMenuButton<_Action>(
-                tooltip: 'Goal actions',
-                onSelected: (action) => _onAction(goal, action),
-                itemBuilder: (context) => [
-                  const PopupMenuItem(value: _Action.edit, child: Text('Edit')),
-                  if (goal.status == 'paused' || goal.status == 'cancelled')
+        // A top-aligned page: FormPage centres its content, which suits
+        // sign-in forms but left a large gap above the goal on phones.
+        return Scaffold(
+          appBar: AppBar(
+            leading: BackButton(onPressed: () => context.go(AppRoutes.goals)),
+            title: Text(goal?.name ?? 'Goal'),
+            actions: [
+              if (goal != null)
+                PopupMenuButton<_Action>(
+                  tooltip: 'Goal actions',
+                  onSelected: (action) => _onAction(goal, action),
+                  itemBuilder: (context) => [
                     const PopupMenuItem(
-                      value: _Action.resume,
-                      child: Text('Reactivate'),
+                      value: _Action.edit,
+                      child: Text('Edit'),
+                    ),
+                    if (goal.status == 'paused' || goal.status == 'cancelled')
+                      const PopupMenuItem(
+                        value: _Action.resume,
+                        child: Text('Reactivate'),
+                      )
+                    else
+                      const PopupMenuItem(
+                        value: _Action.pause,
+                        child: Text('Pause'),
+                      ),
+                    if (goal.status != 'cancelled')
+                      const PopupMenuItem(
+                        value: _Action.cancel,
+                        child: Text('Cancel goal'),
+                      ),
+                    const PopupMenuItem(
+                      value: _Action.delete,
+                      child: Text('Delete'),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppLayout.singleColumnMaxWidth,
+              ),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (snapshot.hasError)
+                    ErrorBanner(
+                      message: snapshot.error is ApiException
+                          ? (snapshot.error! as ApiException).message
+                          : 'This goal could not be loaded.',
                     )
+                  else if (goal == null)
+                    const Center(child: CircularProgressIndicator())
                   else
-                    const PopupMenuItem(
-                      value: _Action.pause,
-                      child: Text('Pause'),
-                    ),
-                  if (goal.status != 'cancelled')
-                    const PopupMenuItem(
-                      value: _Action.cancel,
-                      child: Text('Cancel goal'),
-                    ),
-                  const PopupMenuItem(
-                    value: _Action.delete,
-                    child: Text('Delete'),
-                  ),
+                    _details(goal, snapshot.data!.$2, locale),
                 ],
               ),
-          ],
-          child: snapshot.hasError
-              ? ErrorBanner(
-                  message: snapshot.error is ApiException
-                      ? (snapshot.error! as ApiException).message
-                      : 'This goal could not be loaded.',
-                )
-              : goal == null
-              ? const Center(child: CircularProgressIndicator())
-              : _details(goal, snapshot.data!.$2, locale),
+            ),
+          ),
         );
       },
     );

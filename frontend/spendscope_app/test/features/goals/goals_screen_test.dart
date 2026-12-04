@@ -82,6 +82,11 @@ void main() {
 
     await tapAndSettle(tester, find.text('Emergency fund'));
     expect(find.text('Added ₹32,500.00'), findsOneWidget);
+    // The page starts just below the app bar, not in the middle.
+    expect(
+      tester.getTopLeft(find.text('₹32,500.00 of ₹1,00,000.00')).dy,
+      lessThan(tester.getBottomLeft(find.byType(AppBar)).dy + 40),
+    );
 
     await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Add money'));
     await enterField(tester, 'Amount', '1000');

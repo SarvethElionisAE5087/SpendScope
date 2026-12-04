@@ -42,6 +42,14 @@ Map<String, dynamic> novemberLikeDashboard() => dashboardJson(
       'percent': '32.50',
       'status': 'active',
     },
+    {
+      'id': 'g2',
+      'name': 'Goa trip',
+      'saved': '20000.00',
+      'target': '20000.00',
+      'percent': '100.00',
+      'status': 'achieved',
+    },
   ],
   recent: [
     {
@@ -115,6 +123,8 @@ void main() {
       find.text('Emergency fund: ₹32,500.00 of ₹1,00,000.00'),
       findsOneWidget,
     );
+    expect(find.text('In progress'), findsOneWidget);
+    expect(find.text('Achieved'), findsOneWidget, reason: 'the Goa trip');
     expect(find.text('Fresh Mart'), findsOneWidget);
     expect(find.text('−₹450.00'), findsOneWidget);
     semantics.dispose();

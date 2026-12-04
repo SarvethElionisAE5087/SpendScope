@@ -19,7 +19,7 @@
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
-- M3 on `feature/m3-budgets`: T-301 budgets API (`ece1a24`); T-302 goals (migration `0008`), T-303 analytics, and the Flutter T-305 dashboard and T-306 budgets/goals screens (not yet committed; not yet checked on a device).
+- M3 on `feature/m3-budgets`: T-301 budgets API (`ece1a24`); T-302 goals (migration `0008`), T-303 analytics, and the Flutter T-305 dashboard and T-306 budgets/goals screens (committed as `ce0c2a4` and `47b2bbe`; verified on the Android emulator and Windows, with two fixes from that check).
 
 ### Pending
 
@@ -420,4 +420,12 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Goals:** goals with progress; add or edit a goal; a goal page to add money, withdraw, remove an entry, pause, cancel, reactivate or delete.
 - **Snackbar fix:** on phones the "Expense added" SnackBar was shown by the navigation shell's outer `Scaffold`, so it covered the transactions screen's + button for a moment. The phone shell is now a `Column` with the navigation bar, so the section's own `Scaffold` shows the SnackBar and moves its + button up. A test checks the button sits above the SnackBar.
 - Dashboard, budget and goal data are reloaded each time their screen opens (`autoDispose` providers), so new transactions show up without manual refresh.
-- **Verification:** `flutter analyze` clean; `flutter test` 144 passed (new: months, dashboard, budgets, goals; existing tests updated for the new navigation). Not yet checked on the Android emulator or Windows.
+- **Verification:** `flutter analyze` clean; `flutter test` 144 passed (new: months, dashboard, budgets, goals; existing tests updated for the new navigation).
+- **Device check** (debug builds against the local backend; demo budgets, goals and six months of transactions for the E2E account):
+  - **Android** (`Medium_Phone_API_37.0`, portrait): dashboard totals, donut and trend charts, budgets, goals, adding money, five-tab navigation. After "Expense added" the + button sits above the SnackBar. The dashboard showed a new expense without a manual refresh. In landscape the phone switches to the navigation rail.
+  - **Windows:** navigation rail, "Add budget" and "Add goal" buttons in the app bar instead of +, dashboard, budgets, goals, More.
+  - **Fixed after the check:**
+    - The dashboard showed a reached goal as "In progress": it passed a fixed `active` status instead of the API's `status`.
+    - The goal page centred its content vertically (it reused `FormPage`); it is now a top-aligned page.
+    - Each fix has a widget test.
+  - **Tooling:** the Windows app is now driven without touching the rest of the desktop. Screenshots come from the app window (`PrintWindow`), and clicks and typing are posted to its `FLUTTERVIEW` window.
