@@ -99,6 +99,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/users/me/profile` | M | Financial profile |
 | PATCH | `/users/me/profile` | M | Update profile (partial; currency, time zone and locale cannot be cleared) |
 | POST | `/users/me/onboarding/complete` | M | Mark onboarding done |
+| POST | `/users/me/terms` | done | Accept the current terms and privacy notice: `{ "version": "2026-12", "confirmed_adult": true }` → the updated user (T-407); another version returns `422` |
 | POST | `/users/me/export` | done | Download all personal data as one JSON file (synchronous in MVP) |
 | DELETE | `/users/me` | done | Delete the account (password required; 30-day grace period) |
 
@@ -227,7 +228,8 @@ Content-Type: application/json
   "password": "example-only-N0t-a-real-password",
   "display_name": "Asha",
   "device_name": "Android – Pixel 7",
-  "accepted_terms_version": "2026-11"
+  "accepted_terms_version": "2026-12",
+  "confirmed_adult": true
 }
 ```
 
@@ -263,7 +265,9 @@ As implemented (T-103):
 - `display_name` is 1–100 characters with no control characters; `device_name` is optional (1–100 characters).
 - The password must meet the policy in SECURITY.md §2. Violations return `422 validation_error` with `errors: [{"field": "password", ...}]`; the password is never echoed.
 - Unknown fields return `422`.
-- `accepted_terms_version` is required (1–20 characters). It is stored as `users.terms_version`, together with `terms_accepted_at` set from the server clock, as the consent record (DATABASE.md §4.1).
+- `accepted_terms_version` must be the current version of the terms and privacy notice (`2026-12`, `app/core/legal.py`); anything else returns `422`. It is stored as `users.terms_version`, together with `terms_accepted_at` set from the server clock, as the consent record (DATABASE.md §4.1).
+- `confirmed_adult` must be `true`: the user confirms being 18 or older (DPDP Act 2023 §9, T-407). It is stored as `users.adult_confirmed_at`.
+- Every user object includes `accepted_current_terms`. It is false until the account has accepted the current version and confirmed its age; the app then shows only the "updated terms" screen.
 - The account gets its own copy of the 25 default categories (18 expense, 7 income; DATABASE.md §4.6, D-04) in the same transaction (T-107).
 - Auth responses carry `Cache-Control: no-store`.
 
@@ -377,7 +381,7 @@ DELETE /api/v1/users/me
 { "purge_after": "2027-01-03T10:15:00Z", "detail": "You have been signed out everywhere. Sign in again before the purge date to cancel the deletion." }
 ```
 
-`202`. Every refresh token is revoked and access tokens stop working at once. Signing in with the password before `purge_after` cancels the deletion. After that, the daily job `python -m app.jobs.purge_deleted_accounts` deletes the account, and `ON DELETE CASCADE` removes everything it owns (PRD FR-11). A wrong password returns `422` (`field: password`). Five wrong passwords in a minute pause deletion for the account (`429`), as for a password change.
+`202`. Every refresh token is revoked and access tokens stop working at once. Signing in with the password before `purge_after` cancels the deletion. After that, the daily job `python -m app.jobs.purge` deletes the account, and `ON DELETE CASCADE` removes everything it owns (PRD FR-11). A wrong password returns `422` (`field: password`). Five wrong passwords in a minute pause deletion for the account (`429`), as for a password change.
 
 ### 3.5 Update profile
 

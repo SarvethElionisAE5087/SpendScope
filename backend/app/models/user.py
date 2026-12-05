@@ -27,6 +27,8 @@ class User(TimestampMixin, Base):
     onboarding_completed_at: Mapped[datetime | None]
     # Start of the account deletion grace period.
     deletion_requested_at: Mapped[datetime | None]
+    # When the user confirmed being 18 or older (DPDP Act 2023 §9; T-407).
+    adult_confirmed_at: Mapped[datetime | None]
     # Consent record (DPDP Act 2023): which version of the terms and privacy notice the user
     # accepted, and when. Set at registration; updated when the user accepts new terms.
     terms_version: Mapped[str] = mapped_column(String(20))

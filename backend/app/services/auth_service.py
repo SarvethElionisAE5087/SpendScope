@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AuthenticationError, ConflictError, ValidationFailedError
+from app.core.legal import CURRENT_TERMS_VERSION
 from app.core.security import (
     ACCESS_TOKEN_LIFETIME,
     REFRESH_SESSION_MAX_AGE,
@@ -140,6 +141,11 @@ def register(
     if user_repository.get_by_email(db, email) is not None:
         raise _email_taken()
 
+    if terms_version != CURRENT_TERMS_VERSION:
+        message = "Please accept the current terms of use and privacy notice."
+        raise ValidationFailedError(
+            message, errors=[{"field": "accepted_terms_version", "message": message}]
+        )
     now = datetime.now(UTC)
     user = User(
         id=new_id(),
@@ -149,6 +155,7 @@ def register(
         last_login_at=now,
         terms_version=terms_version,
         terms_accepted_at=now,
+        adult_confirmed_at=now,
     )
     try:
         user_repository.add_with_defaults(db, user)

@@ -8,6 +8,7 @@ import jwt
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
+from app.core.legal import CURRENT_TERMS_VERSION
 from app.core.security import JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER
 from app.models import User
 from tests.factories import TEST_PASSWORD
@@ -31,7 +32,8 @@ def register_payload(**overrides: Any) -> dict[str, Any]:
         "password": STRONG_PASSWORD,
         "display_name": "Asha",
         "device_name": "Android - Pixel 7",
-        "accepted_terms_version": "2026-11",
+        "accepted_terms_version": CURRENT_TERMS_VERSION,
+        "confirmed_adult": True,
     }
     payload.update(overrides)
     return payload

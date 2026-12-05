@@ -10,8 +10,15 @@ from app.api.deps import CurrentUser, DbSession, get_current_user, no_store
 from app.core.errors import ValidationFailedError
 from app.core.rate_limit import auth_rate_limits
 from app.schemas.account import DeleteAccountRequest, DeletionScheduled
+from app.schemas.auth import AcceptTermsRequest
 from app.schemas.users import MeRead, MeUpdate, ProfileRead, ProfileUpdate
-from app.services import account_service, auth_service, export_service, user_service
+from app.services import (
+    account_service,
+    auth_service,
+    consent_service,
+    export_service,
+    user_service,
+)
 
 # Authentication at router level protects any route added here later, even one that does
 # not ask for the user (docs/SECURITY.md §3.5). FastAPI runs it once per request.
@@ -94,3 +101,10 @@ def delete_my_account(
         detail="You have been signed out everywhere. Sign in again before the purge date to "
         "cancel the deletion.",
     )
+
+
+@router.post("/terms")
+def accept_terms(body: AcceptTermsRequest, user: CurrentUser, db: DbSession) -> MeRead:
+    """Accept the current terms and privacy notice, confirming you are 18 or older."""
+    consent_service.accept_terms(db, user, body.version)
+    return _me(db, user)

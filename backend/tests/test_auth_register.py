@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.legal import CURRENT_TERMS_VERSION
 from app.core.security import decode_access_token, hash_refresh_token
 from app.models import NotificationPreferences, RefreshToken, User, UserFinancialProfile
 from app.repositories import user_repository
@@ -33,6 +34,7 @@ def test_register_creates_the_account_and_signs_in(client: TestClient, db_sessio
         "display_name",
         "email_verified",
         "onboarding_completed",
+        "accepted_current_terms",
         "created_at",
     }
     assert user["email"] == "asha@example.test"  # trimmed and lower-cased
@@ -55,7 +57,7 @@ def test_register_creates_the_account_and_signs_in(client: TestClient, db_sessio
     assert stored_user is not None
     assert stored_user.password_hash.startswith("$argon2id$")
     # Consent record: the accepted version and the server's time of acceptance.
-    assert stored_user.terms_version == "2026-11"
+    assert stored_user.terms_version == CURRENT_TERMS_VERSION
     assert abs(stored_user.terms_accepted_at - datetime.now(UTC)) < timedelta(minutes=1)
     profile = db_session.get(UserFinancialProfile, user_id)
     assert profile is not None
@@ -156,4 +158,10 @@ def test_required_fields(client: TestClient) -> None:
 
     assert response.status_code == 422
     fields = {error["field"] for error in response.json()["errors"]}
-    assert fields == {"email", "password", "display_name", "accepted_terms_version"}
+    assert fields == {
+        "email",
+        "password",
+        "display_name",
+        "accepted_terms_version",
+        "confirmed_adult",
+    }

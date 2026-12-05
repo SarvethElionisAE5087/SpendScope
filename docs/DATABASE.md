@@ -78,7 +78,7 @@ erDiagram
 3. **Repository rule.** Every repository method takes `user_id` from the authenticated context; there is no "get by id" without it.
 4. **404 for foreign IDs.** A row owned by someone else is indistinguishable from a missing one.
 5. **Optional defence in depth (future, D-16):** PostgreSQL Row-Level Security with `SET app.current_user_id` per request. Not required for MVP, but the schema supports it unchanged.
-6. **Deletion.** `ON DELETE CASCADE` from `users` removes all owned data when an account is purged. Since T-402, `users.deletion_requested_at` starts a 30-day grace period; the daily job `python -m app.jobs.purge_deleted_accounts` then deletes the user row.
+6. **Deletion.** `ON DELETE CASCADE` from `users` removes all owned data when an account is purged. Since T-402, `users.deletion_requested_at` starts a 30-day grace period; the daily job `python -m app.jobs.purge` then deletes the user row. The same job permanently erases soft-deleted transactions, budgets, goals, contributions, categories and income sources 30 days after their `deleted_at` (Privacy Notice §6). Foreign keys do not cascade between those tables, so children go first, and a category or income source goes only when nothing refers to it.
 
 ## 4. Tables
 
@@ -100,6 +100,7 @@ Columns `created_at`, `updated_at` exist on every table and are omitted below un
 | deletion_requested_at | timestamptz | yes | account deletion grace period |
 | terms_version | varchar(20) | no | version of the terms of use and privacy notice the user accepted, for example `2026-11` |
 | terms_accepted_at | timestamptz | no | when that version was accepted |
+| adult_confirmed_at | timestamptz | yes | when the user confirmed being 18 or older (migration `0009`, T-407); null for accounts that have not yet accepted the `2026-12` terms |
 
 Implemented in migrations `0001_users` and `0003_users_terms_consent` (`backend/app/models/user.py`). The case-insensitive unique index is named `users_email_lower_uq`. IDs are UUIDv7 from `backend/app/utils/ids.py`.
 

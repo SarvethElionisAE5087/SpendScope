@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.core.legal import has_current_consent
 from app.models import User
 from app.schemas.common import DisplayName, ShortText
 
@@ -26,6 +27,18 @@ DeviceName = ShortText
 Password = Annotated[str, Field(min_length=1, max_length=256)]
 
 
+TermsVersion = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+
+
+class AcceptTermsRequest(BaseModel):
+    """POST /users/me/terms: accept the current terms and privacy notice (T-407)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: TermsVersion
+    confirmed_adult: Literal[True]
+
+
 class _Request(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -35,10 +48,10 @@ class RegisterRequest(_Request):
     password: Password
     display_name: DisplayName
     device_name: DeviceName | None = None
-    # Version of the terms and privacy notice the user accepted, for example "2026-11".
-    accepted_terms_version: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)
-    ]
+    # Version of the terms and privacy notice the user accepted; must be the current one.
+    accepted_terms_version: TermsVersion
+    # The user confirmed being 18 or older (DPDP Act 2023 §9).
+    confirmed_adult: Literal[True]
 
 
 class LoginRequest(_Request):
@@ -64,6 +77,8 @@ class UserRead(BaseModel):
     display_name: str
     email_verified: bool
     onboarding_completed: bool
+    # False until the user accepts the current terms and confirms being 18 or older.
+    accepted_current_terms: bool
     created_at: datetime
 
     @classmethod
@@ -74,6 +89,7 @@ class UserRead(BaseModel):
             display_name=user.display_name,
             email_verified=user.email_verified_at is not None,
             onboarding_completed=user.onboarding_completed_at is not None,
+            accepted_current_terms=has_current_consent(user),
             created_at=user.created_at,
         )
 
