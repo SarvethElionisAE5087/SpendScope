@@ -80,11 +80,16 @@ class FakeBackend implements HttpClientAdapter {
     final response =
         handler?.call(options) ?? FakeResponse.problem(404, 'not_found');
     final hasBody = response.body != null;
+    // A String body is sent as it is (for example CSV), with the headers the
+    // test gives; anything else is sent as JSON.
+    final raw = response.body is String;
     return ResponseBody.fromString(
-      hasBody ? jsonEncode(response.body) : '',
+      raw
+          ? response.body! as String
+          : (hasBody ? jsonEncode(response.body) : ''),
       response.status,
       headers: {
-        if (hasBody)
+        if (hasBody && !raw)
           Headers.contentTypeHeader: [
             response.status >= 400
                 ? 'application/problem+json'

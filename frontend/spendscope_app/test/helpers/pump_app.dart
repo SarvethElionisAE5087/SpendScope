@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,6 +26,7 @@ Future<void> pumpSpendScopeApp(
   Brightness platformBrightness = Brightness.light,
   FakeBackend? backend,
   TokenStore? tokenStore,
+  List<Override> overrides = const [],
 }) async {
   tester.view
     ..physicalSize = size
@@ -42,6 +44,7 @@ Future<void> pumpSpendScopeApp(
         tokenStoreProvider.overrideWithValue(
           tokenStore ?? InMemoryTokenStore(),
         ),
+        ...overrides,
       ],
       child: const SpendScopeApp(),
     ),

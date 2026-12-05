@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:spendscope_app/app/home_shell.dart';
 import 'package:spendscope_app/app/more_screen.dart';
 import 'package:spendscope_app/app/routes.dart';
+import 'package:spendscope_app/features/account/presentation/delete_account_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/change_password_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/login_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/registration_screen.dart';
@@ -86,6 +87,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.changePassword,
         builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.deleteAccount,
+        builder: (context, state) => const DeleteAccountScreen(),
       ),
       GoRoute(
         path: AppRoutes.newTransaction,

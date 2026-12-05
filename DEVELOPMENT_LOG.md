@@ -20,7 +20,7 @@
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
 - M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
-- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (not yet committed).
+- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (not yet committed).
 
 ### Pending
 
@@ -458,3 +458,14 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **AI chatbot:** logging expenses as drafts the user confirms (F-47, `source = 'assistant'`).
   - **New tasks:** T-519 – T-523.
 - **Verification:** `pytest` 533 passed; `ruff`, `mypy --strict` (107 files) and `alembic check` clean.
+
+## 2026-12-05 – T-401 and T-402 in the app
+
+- The owner chose: two commits for the M4 backend and the scope docs; signing in within 30 days cancels a deletion; `file_picker` for saving files.
+- **Package:** added `file_picker` 13.4.1, a federated package (`android_file_picker`, `windows_file_picker`) with no `flutter/material.dart` imports. Its `saveFile` shows the system save dialog on Android and Windows. It sits behind `FileSaver` (`lib/core/files/file_saver.dart`) so tests use a fake.
+- **More → Your data:**
+  - **Export transactions (CSV):** a date range picker that defaults to this month.
+  - **Download all my data:** the JSON export. Both use the file name the backend sends (the name only, never a path).
+  - **Delete account:** a page with what happens and when, an "I understand" box, then the password. On success the app forgets the session (`SessionController.forgetSession`, no backend call, because every session has already ended) and shows the purge date with how to cancel.
+- **Test support:** `FakeBackend` sends `String` bodies as they are (CSV); `pumpSpendScopeApp` takes extra provider overrides.
+- **Verification:** `flutter analyze` clean; `flutter test` 152 passed (new: file name parsing, data download, cancelled save, CSV range and byte order mark, deletion with a wrong and a right password, accessibility in both themes).

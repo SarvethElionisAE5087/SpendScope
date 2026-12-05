@@ -24,6 +24,7 @@ abstract final class AppRoutes {
   static const String budgets = '/home/budgets';
   static const String goals = '/home/goals';
   static const String more = '/home/more';
+  static const String deleteAccount = '/home/delete-account';
 
   static String transaction(String id) => '/home/transactions/$id';
   static String goal(String id) => '/home/goals/$id';

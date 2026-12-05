@@ -103,6 +103,15 @@ class SessionController extends Notifier<SessionState> {
     }
   }
 
+  /// Forgets the session on this device only, for example after the account
+  /// was deleted: the backend has already ended every session.
+  Future<void> forgetSession() async {
+    await _tokens.clear();
+    if (ref.mounted) {
+      state = const SignedOut();
+    }
+  }
+
   /// Replaces the signed-in account details, for example after onboarding.
   void updateUser(AccountUser user) {
     if (state is SignedIn) {
