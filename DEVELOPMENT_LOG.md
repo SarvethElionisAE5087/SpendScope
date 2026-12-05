@@ -453,4 +453,8 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Purge:** `python -m app.jobs.purge_deleted_accounts` hard-deletes accounts after the grace period, and `ON DELETE CASCADE` removes their data. It still needs scheduling (T-404).
   - **Rate limit:** wrong passwords for deletion are limited per account.
 - The isolation self-check now treats only `id` and `*_id` path parameters as IDs, so `{month}` is not one.
+- **Scoped for Phase 2** (docs only, before the privacy notice T-409; API_DOCUMENTATION.md §3.15):
+  - **Receipts and UPI screenshots:** UPI payment screenshots alongside receipts; Android gallery and share; Windows paste and drag and drop. Results go into the quick-add form; `receipt_id` is read from `receipts.transaction_id`. A separate cloud OCR consent; UPI IDs and phone numbers are masked.
+  - **AI chatbot:** logging expenses as drafts the user confirms (F-47, `source = 'assistant'`).
+  - **New tasks:** T-519 – T-523.
 - **Verification:** `pytest` 533 passed; `ruff`, `mypy --strict` (107 files) and `alembic check` clean.

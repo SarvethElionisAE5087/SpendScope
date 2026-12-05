@@ -140,6 +140,11 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-516 | F-27 | Conversations, consent, quotas, retention | P0 | M |
 | T-517 | F-27 | Flutter: chat UI, consent screen | P0 | M |
 | T-518 | F-27 | Prompt-injection and hallucination test set | P1 | S |
+| T-519 | F-20/21 | UPI payment screenshots (GPay, PhonePe, Paytm, BHIM): detect, extract payee, amount, time, UTR and status; mask UPI IDs and phone numbers; duplicate warning by UTR (scoped 2026-12-04, API_DOCUMENTATION.md §3.15) | P0 | M |
+| T-520 | F-20 | Flutter capture routes: Android gallery and share-to-SpendScope; Windows paste (Ctrl+V) and drag and drop; all open the pre-filled quick-add form for confirmation | P0 | M |
+| T-521 | F-20 | `receipt_id` on transactions (read from `receipts.transaction_id`), receipt badge and image view on the transaction | P0 | S |
+| T-522 | F-27, F-47 | Chat expense logging: `propose_transaction` draft, confirmation card opening quick-add, `POST /assistant/messages/{id}/confirm`, `source = 'assistant'` | P0 | M |
+| T-523 | F-27 | Separate cloud OCR consent (`cloud_ocr_enabled`) and AI consent screens; both described in the privacy notice (T-409) | P0 | S |
 
 ### Future enhancements (kept from the product vision)
 

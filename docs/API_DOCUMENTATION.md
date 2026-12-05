@@ -188,6 +188,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | POST | `/receipts/{id}/confirm` | 2 | Create transaction from reviewed fields |
 | POST | `/receipts/{id}/reprocess` | 2 | Retry OCR |
 | DELETE | `/receipts/{id}` | 2 | Delete receipt and file |
+| PATCH | `/users/me/profile` `{ "cloud_ocr_enabled": true }` | 2 | Separate opt-in before any image goes to a cloud OCR provider; records consent time |
 
 ### AI assistant (Phase 2)
 
@@ -199,6 +200,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/assistant/conversations/{id}` | 2 | Messages |
 | POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question |
 | DELETE | `/assistant/conversations/{id}` | 2 | Delete conversation |
+| POST | `/assistant/messages/{id}/confirm` | 2 | Save a transaction the assistant drafted, from the fields the user reviewed (F-47) |
 | GET | `/assistant/usage` | 2 | Today's quota usage |
 
 ### Notifications
@@ -731,6 +733,31 @@ PATCH /api/v1/notifications/preferences
 ```
 
 `200` with the full preferences object.
+
+### 3.15 Scope: receipt and UPI screenshot scanning, AI chatbot (Phase 2)
+
+Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both before they are built. Milestones M6 and M8 in FEATURE_BACKLOG.md.
+
+**Receipt and UPI screenshot scanning (F-20, F-21; T-508 – T-510, T-519 – T-521)**
+
+- **Capture:**
+  - Android: camera, gallery, or sharing an image to SpendScope.
+  - Windows: file picker, drag and drop, or pasting an image with Ctrl+V.
+  - Every route sends the image to `POST /receipts`.
+- **Image kinds:** `kind` is `receipt` or `upi_screenshot`, chosen by the app or detected by the backend. UPI screenshots come from GPay, PhonePe, Paytm and BHIM.
+- **Extracted fields:**
+  - Receipts: merchant, date, total, tax, line items.
+  - UPI screenshots: payee name, amount, date and time, `upi_reference` (the UTR), `payment_app` and status. A failed or pending payment is flagged and never pre-filled as an expense.
+- **Review:** the result opens the normal quick-add form, pre-filled and marked "from receipt". `POST /receipts/{id}/confirm` creates the transaction with `source: "receipt"` and links it. Transactions then show `receipt_id`, read from `receipts.transaction_id`, so the link is stored in one place only.
+- **Duplicates:** the same file is caught by `sha256`. The same UPI payment from a second screenshot is caught by `upi_reference`; the app warns and the user decides.
+- **Data minimisation:** UPI IDs and phone numbers in screenshots are not kept as fields. Only the payee name is stored; `ocr_raw_text` is masked before it is saved.
+- **Consent:** a cloud OCR provider needs the separate `cloud_ocr_enabled` opt-in; on-server OCR does not.
+
+**AI financial chatbot (F-27, plus F-47 drafts; T-514 – T-518, T-522, T-523)**
+
+- **Answers:** questions about the user's own spending, budgets and goals, through the read-only tools in ARCHITECTURE.md §8.
+- **Logging expenses in plain language:** "Spent 450 on groceries at Fresh Mart today". A `propose_transaction` tool returns a draft (type, amount, date, category, merchant) stored in the assistant message. The app shows it as a card that opens the pre-filled quick-add form. `POST /assistant/messages/{id}/confirm` saves it with `source: "assistant"`. Nothing is written without the user's confirmation (SECURITY.md §10).
+- **Consent:** off until the user opts in (`POST /assistant/consent`, DPDP Act 2023). Turning it off stops all calls to the LLM provider. Conversations are kept 180 days, can be deleted, are included in the data export and are deleted with the account.
 
 ## 4. Pydantic schema notes (for implementation)
 

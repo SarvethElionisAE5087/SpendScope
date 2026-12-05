@@ -273,7 +273,7 @@ API assistant_service:
 Guardrails:
 
 - Provider-agnostic `LlmClient` interface; no provider selected yet (D-10, deferred); a fake client is used in development and tests. API key only in backend environment (`AI_API_KEY`).
-- Read-only tools in Phase 2. Any future write action (F-47) returns a draft the user must confirm in the UI.
+- Read-only tools in Phase 2, plus one drafting tool scoped on 2026-12-04 (F-47, T-522): `propose_transaction(type, amount, occurred_on, category, merchant)` validates its arguments and stores a draft in the assistant message. It never writes a transaction. The app shows the draft as a card that opens the pre-filled quick-add form; only `POST /assistant/messages/{id}/confirm`, sent when the user taps Save, creates it (`source = 'assistant'`).
 - Tool argument validation (date ranges capped, limits capped) to stop prompt injection from widening queries.
 - Text from the user's own records (notes, merchant names, OCR text) is treated as data in prompts, never as instructions.
 - Answers include the period and figures used; a standard "not financial advice" note for advice-like questions.
@@ -292,6 +292,15 @@ Guardrails:
 7. Status → processed (or failed with reason). App polls GET /receipts/{id} or refreshes.
 8. User reviews pre-filled form → POST /receipts/{id}/confirm creates the transaction and links it.
 ```
+
+Scope added on 2026-12-04 (T-519 – T-521):
+
+- **Capture routes:**
+  - Android: camera, gallery, or another app sharing an image to SpendScope.
+  - Windows: file picker, drag and drop, or pasting an image from the clipboard (Ctrl+V).
+  - All of them use the same upload and review path.
+- **UPI payment screenshots** (`kind = 'upi_screenshot'`): a parser per payment app (GPay, PhonePe, Paytm, BHIM) reads payee, amount, time, UTR and payment status. Failed or pending payments are flagged instead of pre-filled. UPI IDs and phone numbers are masked before the OCR text is stored.
+- **Review:** the extracted fields open the normal quick-add form, so every route ends in the same confirmation step as manual entry.
 
 Provider options (decision deferred, see [DECISIONS.md §5](DECISIONS.md#5-deferred-decisions)):
 
