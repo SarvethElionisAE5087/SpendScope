@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is complete (T-201 – T-208, plus T-012), verified on the Android emulator and the Windows desktop app, and merged into `main`. M3 is complete (T-301 – T-306), verified on the Android emulator and Windows, and merged into `main`. M4 is in progress on `feature/m4-release`: T-304 (carried over from M3), T-401 and T-402 are done (backend and Flutter). Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is complete (T-201 – T-208, plus T-012), verified on the Android emulator and the Windows desktop app, and merged into `main`. M3 is complete (T-301 – T-306), verified on the Android emulator and Windows, and merged into `main`. M4 is in progress on `feature/m4-release`: T-304 (carried over from M3), T-401, T-402, T-407 and T-409 are done. T-409 still needs the owner's lawyer review before external users; see `docs/legal/REVIEW_CHECKLIST.md`. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -114,7 +114,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-404 | Hosting setup, HTTPS, managed PostgreSQL, backups | P0 | M |
 | T-405 | Android release config (signing outside repo, no cleartext, backup exclusions) | P0 | S |
 | T-406 | Windows packaging (MSIX) | P1 | S |
-| T-407 | Privacy notice and terms screens | P0 | S |
+| T-407 | Privacy notice and terms screens (**done** 2026-12-05: documents bundled from `docs/legal` and readable signed in or out; 18+ and terms boxes at sign-up; existing accounts must accept version `2026-12` before using the app; `POST /users/me/terms`, migration `0009`) | P0 | S |
 | T-408 | Accessibility and responsive layout pass | P1 | S |
 | T-409 | Write the terms of use and privacy notice (DPDP Act 2023 notice: what is collected, why, retention, rights, grievance contact). Registration records consent to `draft-2026-12` (`currentTermsVersion` in `features/auth/data/auth_api.dart`); publish the documents under a real version, show them from T-407's screens, and ask accounts that accepted an older version to accept the new one. **Must be done before any user outside the team signs up.** (Draft ready for owner review 2026-12-05: `docs/legal/PRIVACY_NOTICE.md`, `TERMS_OF_USE.md`, `REVIEW_CHECKLIST.md`.) | P0 | S |
 

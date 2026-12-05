@@ -9,12 +9,14 @@ Map<String, dynamic> userJson({
   bool onboardingCompleted = false,
   String displayName = 'Asha',
   String email = 'asha@example.test',
+  bool acceptedCurrentTerms = true,
 }) => {
   'id': '0193a1b2-7c4e-7d10-9b8a-5f6e2c1d3a40',
   'email': email,
   'display_name': displayName,
   'email_verified': false,
   'onboarding_completed': onboardingCompleted,
+  'accepted_current_terms': acceptedCurrentTerms,
   'created_at': '2026-12-02T10:15:00Z',
 };
 
@@ -52,8 +54,14 @@ Map<String, dynamic> profileJson({
   'ai_assistant_enabled': false,
 };
 
-Map<String, dynamic> meJson({bool onboardingCompleted = false}) => {
-  ...userJson(onboardingCompleted: onboardingCompleted),
+Map<String, dynamic> meJson({
+  bool onboardingCompleted = false,
+  bool acceptedCurrentTerms = true,
+}) => {
+  ...userJson(
+    onboardingCompleted: onboardingCompleted,
+    acceptedCurrentTerms: acceptedCurrentTerms,
+  ),
   'profile': profileJson(),
 };
 
@@ -204,6 +212,7 @@ void replyWithEmptyHome(FakeBackend backend) => backend
 /// A saved session that the backend accepts: the app opens signed in.
 ({FakeBackend backend, TokenStore store}) savedSession({
   bool onboardingCompleted = true,
+  bool acceptedCurrentTerms = true,
 }) {
   final backend = FakeBackend()
     ..reply('POST', 'auth/refresh', 200, tokensJson(2))
@@ -211,7 +220,10 @@ void replyWithEmptyHome(FakeBackend backend) => backend
       'GET',
       'users/me',
       200,
-      meJson(onboardingCompleted: onboardingCompleted),
+      meJson(
+        onboardingCompleted: onboardingCompleted,
+        acceptedCurrentTerms: acceptedCurrentTerms,
+      ),
     );
   replyWithEmptyHome(backend);
   return (backend: backend, store: InMemoryTokenStore('rt_saved'));

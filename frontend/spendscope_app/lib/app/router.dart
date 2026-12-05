@@ -6,6 +6,8 @@ import 'package:spendscope_app/app/home_shell.dart';
 import 'package:spendscope_app/app/more_screen.dart';
 import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/features/account/presentation/delete_account_screen.dart';
+import 'package:spendscope_app/features/legal/presentation/legal_document_screen.dart';
+import 'package:spendscope_app/features/legal/presentation/terms_update_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/change_password_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/login_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/registration_screen.dart';
@@ -32,11 +34,22 @@ const Set<String> _signedOutLocations = {
 /// [location]. This is the app's only access control for screens: signed-out
 /// users cannot reach signed-in screens, and the reverse.
 String? redirectFor(SessionState session, String location) {
+  // The terms and privacy notice can be read at any time.
+  if (location.startsWith('${AppRoutes.legal}/')) {
+    return null;
+  }
   switch (session) {
     case SessionRestoring() || SessionRestoreFailed():
       return location == AppRoutes.starting ? null : AppRoutes.starting;
     case SignedOut():
       return _signedOutLocations.contains(location) ? null : AppRoutes.welcome;
+    case SignedIn(:final user) when !user.acceptedCurrentTerms:
+      // Until the current terms are accepted: only accepting, or deleting
+      // the account instead (Terms of Use §10).
+      return location == AppRoutes.termsUpdate ||
+              location == AppRoutes.deleteAccount
+          ? null
+          : AppRoutes.termsUpdate;
     case SignedIn(:final user) when !user.onboardingCompleted:
       return location == AppRoutes.onboarding ? null : AppRoutes.onboarding;
     case SignedIn():
@@ -92,6 +105,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.deleteAccount,
         builder: (context, state) => const DeleteAccountScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.termsUpdate,
+        builder: (context, state) => const TermsUpdateScreen(),
+      ),
+      for (final document in LegalDocument.values)
+        GoRoute(
+          path: document.route,
+          builder: (context, state) => LegalDocumentScreen(document: document),
+        ),
       GoRoute(
         path: AppRoutes.newTransaction,
         builder: (context, state) => const TransactionFormScreen(),

@@ -13,7 +13,7 @@ import 'package:spendscope_app/features/auth/data/account_user.dart';
 ///
 /// The documents themselves are not written yet; they must exist, and this
 /// version must name them, before anyone outside the team signs up.
-const String currentTermsVersion = 'draft-2026-12';
+const String currentTermsVersion = '2026-12';
 
 /// Result of a successful registration or login.
 class AuthResult {
@@ -52,6 +52,7 @@ class AuthApi {
         'display_name': displayName,
         'device_name': deviceName,
         'accepted_terms_version': currentTermsVersion,
+        'confirmed_adult': true,
       },
     ),
   );
@@ -82,6 +83,18 @@ class AuthApi {
       data: {'current_password': currentPassword, 'new_password': newPassword},
     ),
   );
+
+  /// Accepts the current terms and privacy notice and confirms the user is
+  /// 18 or older (T-407).
+  Future<AccountUser> acceptTerms() async {
+    final response = await _call(
+      () => _authorized.post<Map<String, dynamic>>(
+        'users/me/terms',
+        data: {'version': currentTermsVersion, 'confirmed_adult': true},
+      ),
+    );
+    return AccountUser.fromJson(response.data!);
+  }
 
   Future<AccountUser> currentUser() async {
     final response = await _call(

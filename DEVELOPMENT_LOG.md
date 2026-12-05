@@ -20,7 +20,7 @@
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
 - M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
-- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (not yet committed).
+- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (not yet committed).
 
 ### Pending
 
@@ -487,3 +487,28 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Terms of Use:** written in plain English.
   - **Review checklist:** placeholders to fill in, points for a lawyer (DPDP Rules 2025 timelines, log retention, languages, the liability wording), and product gaps.
   - **Product gaps found:** there is no age confirmation at sign-up, and soft-deleted items are kept until the account is deleted.
+
+## 2026-12-05 – 18+ confirmation, purge of deleted items, T-407 screens
+
+- **Owner's details in the documents:**
+  - Mugesh M, individual developer, Chennai, Tamil Nadu, India; Grievance Officer Mugesh M; contact `privacy@spendscope.app`, as the owner asked.
+  - Jurisdiction: Chennai, Tamil Nadu.
+  - No bracketed placeholders remain, and a test checks this.
+  - Not-yet-decided items are stated honestly: not yet hosted, no outside service providers yet, no backups yet (with the 35-day overwrite promised once there are). The review checklist says to confirm control of the `spendscope.app` domain before publishing.
+- **18+ (DPDP Act §9):**
+  - Registration requires `confirmed_adult: true` and the current terms version `2026-12` (`app/core/legal.py`).
+  - Migration `0009` adds `users.adult_confirmed_at`.
+  - User objects carry `accepted_current_terms`; `POST /users/me/terms` records acceptance of the new version.
+- **Erasing deleted items (Privacy Notice §6):**
+  - `retention_service.purge_deleted_items` erases soft-deleted transactions, budgets, goals (with their contributions), contributions, categories and income sources 30 days after deletion.
+  - The foreign keys do not cascade, so it goes in order, and categories and income sources still referred to wait.
+  - One daily job, `python -m app.jobs.purge`, now runs it and the account purge (replacing `purge_deleted_accounts`).
+- **T-407 in the app:**
+  - **Documents:** `assets/legal/` holds copies of `docs/legal/`, and a test fails if they differ. They are shown by a small built-in Markdown viewer (`core/widgets/markdown_text.dart`; no new package). It handles headings, lists, tables as cards on phones, bold text and links between the two documents.
+  - **Routes:** `/legal/terms` and `/legal/privacy` open in any state. They are linked from sign-up, the updated-terms screen and More → About.
+  - **Sign-up:** separate "I am 18 or older" and "I accept the Terms of Use and Privacy Notice" boxes.
+  - **Existing accounts:** an account on an older version is held on "Please review our updated terms" until it ticks both boxes and accepts. From there it can read both documents, download its data, delete the account or log out (Terms §10).
+- **Found while testing:**
+  - The new checkboxes validated against a stale value, so their error did not clear when ticked; they now check the field's own value.
+  - Loading the documents through the asset bundle's cache made a test hang depending on test order; the two small files are now read without the cache.
+- **Verification:** `pytest` 546 passed; `ruff`, `mypy --strict` (112 files) and `alembic check` clean; migration 0009 applied to the development database. `flutter analyze` clean; `flutter test` 165 passed (new: document copies and placeholders, the updated-terms gate, reading documents before signing up, the 18+ box, accessibility).

@@ -3,10 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:spendscope_app/app/routes.dart';
-import 'package:spendscope_app/core/files/file_saver.dart';
 import 'package:spendscope_app/core/formatting/dates.dart';
-import 'package:spendscope_app/core/network/api_exception.dart';
 import 'package:spendscope_app/features/account/data/account_api.dart';
+import 'package:spendscope_app/features/account/presentation/save_download.dart';
+import 'package:spendscope_app/features/legal/presentation/legal_document_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/widgets/account_menu_button.dart';
 
 /// The fifth section: management screens that do not need their own tab, and
@@ -29,24 +29,10 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     if (_busy) {
       return;
     }
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
-    try {
-      final file = await download(ref.read(accountApiProvider));
-      final saved = await ref
-          .read(fileSaverProvider)
-          .save(fileName: file.fileName, bytes: file.bytes, mimeType: mimeType);
-      if (saved) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Saved ${file.fileName}')),
-        );
-      }
-    } on ApiException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
+    await saveDownload(ref, ScaffoldMessenger.of(context), download, mimeType);
+    if (mounted) {
+      setState(() => _busy = false);
     }
   }
 
@@ -123,6 +109,15 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             'Delete account',
             _busy ? null : () => context.go(AppRoutes.deleteAccount),
           ),
+          heading('About'),
+          for (final document in LegalDocument.values)
+            item(
+              document == LegalDocument.terms
+                  ? Icons.description_outlined
+                  : Icons.privacy_tip_outlined,
+              document.title,
+              () => context.push(document.route),
+            ),
         ],
       ),
     );
