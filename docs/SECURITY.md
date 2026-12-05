@@ -153,7 +153,7 @@ Implemented (T-205, `backend/tests/test_isolation.py`): a second user tries the 
 
 ## 8. API security
 
-- HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2` (implemented in `android/app/src/debug/res/xml/network_security_config.xml`, which also allows `localhost` and `127.0.0.1`).
+- HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2` (implemented in `android/app/src/debug/res/xml/network_security_config.xml`, which also allows `localhost` and `127.0.0.1`). **Flutter's own networking ignores that Android setting** (seen on the emulator on 2026-12-05: a release build reached an HTTP backend). So the app's HTTP client also refuses plain HTTP: `SecureConnectionInterceptor` in `core/network/api_client.dart` allows only HTTPS in release builds, and plain HTTP to the three development hosts in debug builds, on Android and Windows alike.
 - **Rate limiting** (in-process limiter backed by PostgreSQL or memory in MVP): login 5/min per IP+email with exponential backoff, register 3/min per IP, password reset 3/hour per email, assistant per-user daily quota, general 120 req/min per user.
   - **Implemented (T-105, `backend/app/core/rate_limit.py`):** the login and registration limits.
   - **Login:** counts *failed* attempts per client IP and email (normalised to lower case). Five within 60 s lock that key for 60 s, and each further lockout doubles (120 s, 240 s …, capped at 60 min). The lock is checked before the password. A successful login clears the count, and a day without failures resets the backoff.

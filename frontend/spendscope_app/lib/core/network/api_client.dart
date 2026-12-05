@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Backend address, passed at build time without the `/api/v1` path, for
@@ -8,6 +9,45 @@ const String apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://127.0.0.1:8000',
 );
+
+/// Hosts a debug build may reach over plain HTTP: the development backend, as
+/// in android/app/src/debug/res/xml/network_security_config.xml.
+const Set<String> developmentHosts = {'10.0.2.2', 'localhost', '127.0.0.1'};
+
+/// Whether the app may send a request to [uri] (docs/SECURITY.md §5).
+///
+/// Release builds use HTTPS only. Flutter's networking does not go through
+/// Android's cleartext setting (verified on the emulator on 2026-12-05), so
+/// this check is what keeps traffic off plain HTTP, on Windows too.
+bool isAllowedConnection(Uri uri, {bool release = kReleaseMode}) =>
+    uri.scheme == 'https' ||
+    (!release && uri.scheme == 'http' && developmentHosts.contains(uri.host));
+
+/// Why a request was stopped before it left the device.
+class InsecureConnectionError implements Exception {
+  const InsecureConnectionError();
+}
+
+/// Stops any request that [isAllowedConnection] refuses.
+class SecureConnectionInterceptor extends Interceptor {
+  const SecureConnectionInterceptor({this.release = kReleaseMode});
+
+  final bool release;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    if (isAllowedConnection(options.uri, release: release)) {
+      handler.next(options);
+    } else {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          error: const InsecureConnectionError(),
+        ),
+      );
+    }
+  }
+}
 
 /// Replaces the network layer in tests with a fake backend. Null in the app,
 /// which then uses Dio's normal HTTP client.
@@ -26,6 +66,7 @@ Dio createApiDio({HttpClientAdapter? adapter}) {
       headers: {Headers.acceptHeader: Headers.jsonContentType},
     ),
   );
+  dio.interceptors.add(const SecureConnectionInterceptor());
   if (adapter != null) {
     dio.httpClientAdapter = adapter;
   }

@@ -118,12 +118,16 @@ class MarkdownText extends StatelessWidget {
           for (var i = 1; i < cells.length && i < header.length; i++)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: _rich(context, '**${header[i]}:** ${cells[i]}'),
+              child: _rich(context, '**${_label(header[i])}** ${cells[i]}'),
             ),
         ],
       ),
     ),
   );
+
+  /// A column heading as a label: "Why" -> "Why:", "Required?" stays.
+  static String _label(String heading) =>
+      heading.endsWith('?') ? heading : '$heading:';
 
   Widget _rich(BuildContext context, String text) {
     final theme = Theme.of(context);

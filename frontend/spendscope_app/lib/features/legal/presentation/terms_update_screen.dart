@@ -79,6 +79,7 @@ class _TermsUpdateScreenState extends ConsumerState<TermsUpdateScreen> {
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
               for (final document in LegalDocument.values)
                 OutlinedButton(
