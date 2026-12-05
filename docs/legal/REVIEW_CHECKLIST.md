@@ -4,12 +4,11 @@ The drafts [PRIVACY_NOTICE.md](PRIVACY_NOTICE.md) and [TERMS_OF_USE.md](TERMS_OF
 
 ## 1. Fill in before publishing
 
-- [ ] Owner or company name, and postal address.
-- [ ] Contact email for privacy questions (a dedicated address, not a personal one).
-- [ ] Grievance Officer name and email, and the response time you commit to.
-- [ ] Hosting region (D-12 is still deferred) and backup retention (T-404).
-- [ ] Sub-processor list: hosting, email, and later OCR and LLM providers, with what each receives.
-- [ ] City for jurisdiction (Terms §11).
+- [x] Owner: Mugesh M, individual developer, Chennai, Tamil Nadu, India (filled in 2026-12-05).
+- [x] Grievance Officer: Mugesh M; response within 30 days.
+- [ ] **Contact email:** the documents use `privacy@spendscope.app` as the owner asked. Before publishing, make sure you control that address (domain `spendscope.app`). Otherwise privacy requests could reach someone else. To change it, edit `docs/legal/PRIVACY_NOTICE.md` and `docs/legal/TERMS_OF_USE.md`, then copy both to `frontend/spendscope_app/assets/legal/` (a test checks the copies match).
+- [x] Jurisdiction: Chennai, Tamil Nadu (Terms §11).
+- [ ] **When hosting is set up (T-404):** replace the "not yet hosted" text in Privacy Notice §5 with the storage country, list the hosting and email providers in §4, and start backups with the 35-day overwrite promised in §6.
 
 ## 2. Confirm with a lawyer
 
@@ -20,9 +19,9 @@ The drafts [PRIVACY_NOTICE.md](PRIVACY_NOTICE.md) and [TERMS_OF_USE.md](TERMS_OF
 
 ## 3. Product decisions the drafts depend on
 
-- [ ] **Age 18+:** nothing in the app checks age today. Add an "I am 18 or older" confirmation at sign-up (cheap and recommended), or another age check, because under-18s need verifiable parental consent (DPDP Act §9).
-- [ ] **Erasing deleted items:** transactions, budgets, goals and contributions that you delete are hidden (soft delete) but kept until the account is deleted. For the right to erasure, add a purge after a short period, for example 30 days. The daily job from T-402 can do it. Then fill in Privacy Notice §6.
-- [ ] **Version and re-consent:** publish as `2026-12` and change `currentTermsVersion` in `features/auth/data/auth_api.dart` from `draft-2026-12`. T-407 shows the documents and asks existing accounts to accept the new version.
+- [x] **Age 18+:** sign-up requires "I am 18 or older" (`confirmed_adult`, stored as `users.adult_confirmed_at`); existing accounts confirm it with the new terms (built 2026-12-05).
+- [x] **Erasing deleted items:** the daily job `python -m app.jobs.purge` erases deleted transactions, budgets, goals, contributions, categories and income sources 30 days after deletion (built 2026-12-05).
+- [x] **Version and re-consent:** version `2026-12`; the backend accepts only the current version, and T-407 asks existing accounts to accept it.
 - [ ] **Cloud OCR and AI consent screens** (T-523) must match Privacy Notice §3 when those features ship.
 
 ## 4. Statements checked against the code (2026-12-05)
@@ -32,6 +31,6 @@ The drafts [PRIVACY_NOTICE.md](PRIVACY_NOTICE.md) and [TERMS_OF_USE.md](TERMS_OF
 | Passwords stored only as Argon2id hashes | `app/core/security.py`; never in exports (`EXCLUDED_COLUMNS`) |
 | IP address not stored; request contents never logged | IP only in the in-memory rate limiter (`api/v1/auth.py`); logs have no request bodies (`core/logging.py`) |
 | Full data download and CSV export | `POST /users/me/export`, `GET /transactions/export.csv` (T-401, T-402) |
-| Signed out everywhere on deletion; sign-in within 30 days cancels; purged after | `account_service.py`, `auth_service.login`, `jobs/purge_deleted_accounts.py`; verified on the Android emulator on 2026-12-05 |
+| Signed out everywhere on deletion; sign-in within 30 days cancels; purged after | `account_service.py`, `auth_service.login`, `jobs/purge.py`; verified on the Android emulator on 2026-12-05 |
 | Each person's data separated and tested | `tests/test_isolation.py` |
 | Optional features off by default | `ai_assistant_enabled` default false; `cloud_ocr_enabled` scoped (DATABASE.md) |

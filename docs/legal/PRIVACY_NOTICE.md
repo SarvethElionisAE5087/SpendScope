@@ -1,6 +1,6 @@
 # SpendScope Privacy Notice
 
-**Draft for owner review: not yet in force.** Version `2026-12` (draft). Written for India's Digital Personal Data Protection Act, 2023 (the "DPDP Act"). Items in [square brackets] must be filled in before publishing. See [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md).
+Version 2026-12 · Last updated 5 December 2026. Written for India's Digital Personal Data Protection Act, 2023 (the "DPDP Act").
 
 ## In short
 
@@ -12,10 +12,10 @@
 
 ## 1. Who we are
 
-SpendScope is provided by [OWNER OR COMPANY NAME], [ADDRESS] ("we", "us"). Under the DPDP Act, we are the **Data Fiduciary** for the personal data described here, and you are the **Data Principal**.
+SpendScope is developed and provided by Mugesh M, an individual developer based in Chennai, Tamil Nadu, India ("we", "us"). Under the DPDP Act, we are the **Data Fiduciary** for the personal data described here, and you are the **Data Principal**.
 
-- **Questions about this notice or your data:** [CONTACT EMAIL]
-- **Grievance Officer:** [NAME], [EMAIL]. See section 9.
+- **Questions about this notice or your data:** privacy@spendscope.app
+- **Grievance Officer:** Mugesh M, Grievance Officer, privacy@spendscope.app. See section 9.
 
 ## 2. What we collect and why
 
@@ -55,23 +55,23 @@ These features are planned and are not yet available. They will stay off until y
 
 ## 4. Who we share data with
 
-We share personal data only with service providers who process it for us under contract, and only for the purposes above. They will include hosting and database storage, email delivery and, if you turn them on, the receipt scanning and AI providers. We will publish the list of these providers, and what each receives, here before they are used: [SUB-PROCESSOR LIST]. We may also disclose data when Indian law requires it.
+We share personal data only with service providers who process it for us under contract, and only for the purposes above. They will include hosting and database storage, email delivery and, if you turn them on, the receipt scanning and AI providers. Before any service provider receives your data, we will name it here, with what it receives. At present no outside service provider receives your data. We may also disclose data when Indian law requires it.
 
 ## 5. Where your data is stored
 
-Your data is stored on servers in [HOSTING REGION]. If any of it is processed outside India, we will do so only where the DPDP Act allows it.
+SpendScope is still in testing and is not yet hosted on a public server. Before it is opened to anyone outside the testing team, we will state here which country your data is stored in. If any of it is ever processed outside India, we will do so only where the DPDP Act allows it.
 
 ## 6. How long we keep it
 
 | Data | Kept for |
 |---|---|
 | Your account and everything in it | While your account exists. If you delete your account, everything is permanently erased 30 days later (see section 7). |
-| Items you delete in the app (for example a transaction) | Hidden from you at once; permanently erased [WITHIN X DAYS / WHEN YOUR ACCOUNT IS DELETED] |
+| Items you delete in the app (for example a transaction) | Hidden from you at once, and permanently erased 30 days later |
 | Receipt and screenshot images (when available) | Until you delete them or your account |
 | AI conversations (when available) | 180 days, or less if you delete them |
-| Technical records | 90 days [CONFIRM AGAINST DPDP RULES] |
+| Technical records | 90 days |
 | Data exports you download | Created on request and not kept by us |
-| Backups | [BACKUP RETENTION, e.g. overwritten within 35 days] |
+| Backups | We do not keep separate backups yet. When we do, backups will be overwritten within 35 days, so deleted data also disappears from them. |
 
 ## 7. Deleting your account (and changing your mind)
 
@@ -91,12 +91,12 @@ Under the DPDP Act you can:
 - **Correct or update** your data. Most of it you can edit directly in the app.
 - **Erase** your data, by deleting items or your whole account (section 7).
 - **Withdraw consent** as easily as you gave it. Turn off an optional feature in the app, or delete your account. Withdrawing consent does not affect processing that happened before.
-- **Nominate** someone to exercise these rights for you if you die or cannot act yourself. Write to [CONTACT EMAIL].
+- **Nominate** someone to exercise these rights for you if you die or cannot act yourself. Write to privacy@spendscope.app.
 - **Raise a grievance** with us (section 9), and then, if you are not satisfied, complain to the **Data Protection Board of India**.
 
 ## 9. Grievances
 
-Contact our Grievance Officer, [NAME], at [EMAIL]. We will acknowledge your message and respond within [30] days [CONFIRM THE MAXIMUM ALLOWED BY THE DPDP RULES]. If you are not satisfied with our response, you can complain to the Data Protection Board of India.
+Contact our Grievance Officer, Mugesh M, at privacy@spendscope.app. We will acknowledge your message and respond within 30 days. If you are not satisfied with our response, you can complain to the Data Protection Board of India.
 
 ## 10. How we protect your data
 
@@ -110,8 +110,8 @@ If a personal data breach happens, we will inform you and the Data Protection Bo
 
 ## 11. Age
 
-SpendScope is for people aged **18 or over**. We do not knowingly collect data from anyone under 18.
+SpendScope is for people aged **18 or over**. When you sign up, you confirm that you are 18 or older; existing users confirm it when they accept this version. We do not knowingly collect data from anyone under 18.
 
 ## 12. Changes to this notice
 
-If we change this notice in a way that affects how your data is used, we will show you the new version in the app and ask you to accept it before you continue. Each version is dated and numbered; this is version `2026-12` (draft).
+If we change this notice in a way that affects how your data is used, we will show you the new version in the app and ask you to accept it before you continue. Each version is dated and numbered; this is version 2026-12.

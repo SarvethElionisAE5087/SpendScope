@@ -1,12 +1,12 @@
 # SpendScope Terms of Use
 
-**Draft for owner review: not yet in force.** Version `2026-12` (draft). Items in [square brackets] must be filled in before publishing. See [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md).
+Version 2026-12 · Last updated 5 December 2026.
 
-These terms are an agreement between you and [OWNER OR COMPANY NAME] ("we", "us") for using SpendScope on Android and Windows. Please read them with the [Privacy Notice](PRIVACY_NOTICE.md), which explains how we handle your data. By creating an account you agree to both.
+These terms are an agreement between you and Mugesh M, an individual developer based in Chennai, Tamil Nadu, India ("we", "us") for using SpendScope on Android and Windows. Please read them with the [Privacy Notice](PRIVACY_NOTICE.md), which explains how we handle your data. By creating an account you agree to both.
 
 ## 1. Who can use SpendScope
 
-You must be **18 or older** and able to enter into a contract under Indian law. Each account is for one person.
+You must be **18 or older** and able to enter into a contract under Indian law; you confirm this when you sign up. Each account is for one person.
 
 ## 2. What SpendScope is, and is not
 
@@ -55,7 +55,7 @@ SpendScope is in early release. Features may change, and the service may sometim
 
 ## 9. Responsibility
 
-SpendScope is provided with reasonable care and skill. To the extent the law allows, we are not responsible for losses that come from relying on its figures or AI answers instead of your own checks, or from events outside our reasonable control. Nothing in these terms limits rights you have under Indian consumer protection law. [HAVE A LAWYER REVIEW THIS SECTION.]
+SpendScope is provided with reasonable care and skill. To the extent the law allows, we are not responsible for losses that come from relying on its figures or AI answers instead of your own checks, or from events outside our reasonable control. Nothing in these terms limits rights you have under Indian consumer protection law.
 
 ## 10. Changes to these terms
 
@@ -63,8 +63,8 @@ If we change these terms, we will show you the new version in the app and ask yo
 
 ## 11. Law and disputes
 
-These terms are governed by the laws of India. Courts in [CITY] have jurisdiction, without taking away any right you have to go to a consumer forum where you live.
+These terms are governed by the laws of India. Courts in Chennai, Tamil Nadu have jurisdiction, without taking away any right you have to go to a consumer forum where you live.
 
 ## 12. Contact
 
-[CONTACT EMAIL]. For privacy complaints, see the Grievance Officer in the Privacy Notice.
+privacy@spendscope.app. For privacy complaints, see the Grievance Officer in the Privacy Notice.
