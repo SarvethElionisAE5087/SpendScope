@@ -20,7 +20,7 @@
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
 - M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
-- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (not yet committed).
+- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (not yet committed).
 
 ### Pending
 
@@ -469,3 +469,21 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Delete account:** a page with what happens and when, an "I understand" box, then the password. On success the app forgets the session (`SessionController.forgetSession`, no backend call, because every session has already ended) and shows the purge date with how to cancel.
 - **Test support:** `FakeBackend` sends `String` bodies as they are (CSV); `pumpSpendScopeApp` takes extra provider overrides.
 - **Verification:** `flutter analyze` clean; `flutter test` 152 passed (new: file name parsing, data download, cancelled save, CSV range and byte order mark, deletion with a wrong and a right password, accessibility in both themes).
+
+## 2026-12-05 – Device check of exports and deletion; T-409 drafts
+
+- **Android emulator** (debug build against the local backend; the emulator kept returning to landscape, so the app showed the navigation rail):
+  - **Data download:** "Download all my data" opened Android's own save dialog with `spendscope-export-2026-12-05.json` in Downloads. The saved file had 28 transactions, 4 budgets and 2 goals, and no password hash.
+  - **CSV:** "Export transactions (CSV)" defaulted to 1–5 Dec. It saved `spendscope-transactions-2026-12-01_2026-12-05.csv`, starting with the byte order mark (`ef bb bf`), with a header and 8 rows of 10 fields and CRLF line endings.
+  - **Deletion:** delete account with the password led to the welcome screen with "Your account will be deleted on 4 Jan 2027. Sign in before then to cancel." In the database the deletion was pending and no session was live.
+  - **Cancellation:** signing in again cancelled it; the database shows nothing pending, the backend logged "Account deletion cancelled by signing in", and all data was intact.
+- **Windows** (debug build):
+  - The app opened signed out, because the deletion had revoked its session.
+  - After signing in, both exports opened the Windows "Save File" dialog with the suggested name and wrote the files: JSON with the same counts; CSV with the byte order mark and 8 rows.
+  - The dialog ignored a file name set programmatically and saved to its default folder, the app's working directory under `build/` (ignored by git). The files were moved to the scratchpad.
+  - Deleting on Windows was not repeated: the app window had been minimized on the owner's desktop, and the flow is the same Dart code verified on Android. Clicks sent to the minimized window reached nothing; the backend log shows no request from them.
+- **T-409 drafts** in `docs/legal/`:
+  - **Privacy Notice:** DPDP Act 2023 structure; an itemised table of what is collected and why; optional receipt/UPI scanning and AI assistant with separate consent; sharing, storage region, retention, the 30-day deletion recovery, rights, grievances, security, 18+ only, and changes.
+  - **Terms of Use:** written in plain English.
+  - **Review checklist:** placeholders to fill in, points for a lawyer (DPDP Rules 2025 timelines, log retention, languages, the liability wording), and product gaps.
+  - **Product gaps found:** there is no age confirmation at sign-up, and soft-deleted items are kept until the account is deleted.

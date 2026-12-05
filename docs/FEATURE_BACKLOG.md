@@ -116,7 +116,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-406 | Windows packaging (MSIX) | P1 | S |
 | T-407 | Privacy notice and terms screens | P0 | S |
 | T-408 | Accessibility and responsive layout pass | P1 | S |
-| T-409 | Write the terms of use and privacy notice (DPDP Act 2023 notice: what is collected, why, retention, rights, grievance contact). Registration records consent to `draft-2026-12` (`currentTermsVersion` in `features/auth/data/auth_api.dart`); publish the documents under a real version, show them from T-407's screens, and ask accounts that accepted an older version to accept the new one. **Must be done before any user outside the team signs up.** | P0 | S |
+| T-409 | Write the terms of use and privacy notice (DPDP Act 2023 notice: what is collected, why, retention, rights, grievance contact). Registration records consent to `draft-2026-12` (`currentTermsVersion` in `features/auth/data/auth_api.dart`); publish the documents under a real version, show them from T-407's screens, and ask accounts that accepted an older version to accept the new one. **Must be done before any user outside the team signs up.** (Draft ready for owner review 2026-12-05: `docs/legal/PRIVACY_NOTICE.md`, `TERMS_OF_USE.md`, `REVIEW_CHECKLIST.md`.) | P0 | S |
 
 ### Phase 2
 
