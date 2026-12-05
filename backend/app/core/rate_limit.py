@@ -211,10 +211,22 @@ class AuthRateLimits:
         )
     )
 
+    # Wrong passwords when deleting the account (T-402), for the same reason.
+    account_deletion_failures: FailureLockout = field(
+        default_factory=lambda: FailureLockout(
+            "account_deletion",
+            limit=5,
+            window_seconds=60,
+            base_lockout_seconds=60,
+            max_lockout_seconds=60 * 60,
+        )
+    )
+
     def reset(self) -> None:
         self.registration.reset()
         self.login_failures.reset()
         self.change_password_failures.reset()
+        self.account_deletion_failures.reset()
 
 
 auth_rate_limits = AuthRateLimits()

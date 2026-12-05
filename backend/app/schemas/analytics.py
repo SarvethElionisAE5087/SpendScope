@@ -5,6 +5,7 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
+from app.schemas.budgets import BudgetMonth
 from app.schemas.common import MoneyOutput
 
 
@@ -78,3 +79,33 @@ class Trend(BaseModel):
     currency: str
     # Oldest first, ending with the current month; months without activity are zero.
     months: list[TrendMonth]
+
+
+class CategoryChange(CategoryAmount):
+    """A main category's spending this month and in the month before."""
+
+    previous_amount: MoneyOutput
+
+
+class MonthlySummary(BaseModel):
+    """GET /reports/monthly/{month} (T-304): the month in review, compared with the one before."""
+
+    month: str
+    currency: str
+    income_total: MoneyOutput
+    expense_total: MoneyOutput
+    net: MoneyOutput
+    savings_rate_percent: str | None
+    transaction_count: int
+    # Spending per day: over the days so far for the current month, else the whole month.
+    average_daily_expense: MoneyOutput
+    previous_month: str
+    previous_income_total: MoneyOutput
+    previous_expense_total: MoneyOutput
+    # Change in spending against the previous month; null when that month had none.
+    expense_change_percent: str | None
+    by_category: list[CategoryChange]
+    budgets: BudgetMonth
+    # Net goal contributions dated in the month (D-17: not spending).
+    saved_to_goals: MoneyOutput
+    largest_expenses: list[RecentTransaction]

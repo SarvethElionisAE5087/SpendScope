@@ -5,20 +5,23 @@ counted in its main category (D-25). Savings goal contributions are not spending
 """
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.core.errors import ValidationFailedError
-from app.models import Category, User
+from app.models import Category, Transaction, User
 from app.repositories import analytics_repository as repo
 from app.repositories import budget_repository
 from app.schemas.analytics import (
     BudgetCounts,
     CategoryAmount,
+    CategoryChange,
     Dashboard,
     GoalSummary,
+    MonthlySummary,
     RecentTransaction,
     SpendingByCategory,
     Trend,
@@ -27,6 +30,7 @@ from app.schemas.analytics import (
 from app.services import budget_service, goal_service, user_service
 
 RECENT_LIMIT = 5
+LARGEST_LIMIT = 3
 MAX_TREND_MONTHS = 24
 
 
@@ -108,17 +112,75 @@ def dashboard(db: Session, user: User, month: date) -> Dashboard:
             )
             for g in goals
         ],
-        recent_transactions=[
-            RecentTransaction(
-                id=t.id,
-                type=t.type,
-                amount=t.amount,
-                occurred_on=t.occurred_on,
-                merchant=t.merchant,
-                category_name=category_names.get(t.category_id) if t.category_id else None,
-            )
-            for t in repo.recent(db, user.id, RECENT_LIMIT)
+        recent_transactions=_listed(repo.recent(db, user.id, RECENT_LIMIT), category_names),
+    )
+
+
+def _listed(
+    transactions: list[Transaction], category_names: dict[uuid.UUID, str]
+) -> list[RecentTransaction]:
+    return [
+        RecentTransaction(
+            id=t.id,
+            type=t.type,
+            amount=t.amount,
+            occurred_on=t.occurred_on,
+            merchant=t.merchant,
+            category_name=category_names.get(t.category_id) if t.category_id else None,
+        )
+        for t in transactions
+    ]
+
+
+def monthly_summary(db: Session, user: User, month: date) -> MonthlySummary:
+    """The month in review (T-304), with the previous month for comparison."""
+    profile = user_service.get_profile(db, user)
+    end = budget_repository.next_month(month)
+    previous = add_months(month, -1)
+    totals = repo.totals_by_type(db, user.id, month, end)
+    before = repo.totals_by_type(db, user.id, previous, month)
+    income = totals.get("income", Decimal(0))
+    expense = totals.get("expense", Decimal(0))
+    previous_expense = before.get("expense", Decimal(0))
+
+    today = datetime.now(UTC).astimezone(ZoneInfo(profile.time_zone)).date()
+    days = (_day_after(today) if month <= today < end else end).toordinal() - month.toordinal()
+    average = (expense / days).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    current = {
+        c.category_id: c
+        for c in _by_category(db, user.id, repo.expense_by_category(db, user.id, month, end))
+    }
+    earlier = {
+        c.category_id: c.amount
+        for c in _by_category(db, user.id, repo.expense_by_category(db, user.id, previous, month))
+    }
+    category_names = {c.id: c.name for c in budget_repository.categories_for_user(db, user.id)}
+
+    return MonthlySummary(
+        month=month.strftime("%Y-%m"),
+        currency=profile.base_currency,
+        income_total=income,
+        expense_total=expense,
+        net=income - expense,
+        savings_rate_percent=_percent(income - expense, income) if income > 0 else None,
+        transaction_count=repo.count_in_period(db, user.id, month, end),
+        average_daily_expense=average,
+        previous_month=previous.strftime("%Y-%m"),
+        previous_income_total=before.get("income", Decimal(0)),
+        previous_expense_total=previous_expense,
+        expense_change_percent=(
+            _percent(expense - previous_expense, previous_expense) if previous_expense > 0 else None
+        ),
+        by_category=[
+            CategoryChange(**item.model_dump(), previous_amount=earlier.get(key, Decimal(0)))
+            for key, item in current.items()
         ],
+        budgets=budget_service.list_month(db, user.id, month),
+        saved_to_goals=repo.contributions_total(db, user.id, month, end),
+        largest_expenses=_listed(
+            repo.largest_expenses(db, user.id, month, end, LARGEST_LIMIT), category_names
+        ),
     )
 
 

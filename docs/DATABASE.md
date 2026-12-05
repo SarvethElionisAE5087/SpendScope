@@ -78,7 +78,7 @@ erDiagram
 3. **Repository rule.** Every repository method takes `user_id` from the authenticated context; there is no "get by id" without it.
 4. **404 for foreign IDs.** A row owned by someone else is indistinguishable from a missing one.
 5. **Optional defence in depth (future, D-16):** PostgreSQL Row-Level Security with `SET app.current_user_id` per request. Not required for MVP, but the schema supports it unchanged.
-6. **Deletion.** `ON DELETE CASCADE` from `users` removes all owned data when an account is purged.
+6. **Deletion.** `ON DELETE CASCADE` from `users` removes all owned data when an account is purged. Since T-402, `users.deletion_requested_at` starts a 30-day grace period; the daily job `python -m app.jobs.purge_deleted_accounts` then deletes the user row.
 
 ## 4. Tables
 

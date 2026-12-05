@@ -6,7 +6,7 @@
 | Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
 | Date | 2026-12-02 |
 | Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
-| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` (not the CSV export) `/budgets`, `/goals` and `/analytics` (dashboard, spending by category, trend); the error format below and the `X-Request-ID` response header apply to every endpoint |
+| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` with its CSV export, `/budgets`, `/goals`, `/analytics` (dashboard, spending by category, trend), `/reports/monthly/{month}`, and the data export and account deletion under `/users/me`; the error format below and the `X-Request-ID` response header apply to every endpoint |
 
 ## 1. Conventions
 
@@ -99,8 +99,8 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/users/me/profile` | M | Financial profile |
 | PATCH | `/users/me/profile` | M | Update profile (partial; currency, time zone and locale cannot be cleared) |
 | POST | `/users/me/onboarding/complete` | M | Mark onboarding done |
-| POST | `/users/me/export` | M | Start full data export (JSON/CSV zip) |
-| DELETE | `/users/me` | M | Request account deletion (password required) |
+| POST | `/users/me/export` | done | Download all personal data as one JSON file (synchronous in MVP) |
+| DELETE | `/users/me` | done | Delete the account (password required; 30-day grace period) |
 
 ### Income sources
 
@@ -129,7 +129,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/transactions/{id}` | done | Get |
 | PATCH | `/transactions/{id}` | done | Update |
 | DELETE | `/transactions/{id}` | done | Soft delete |
-| GET | `/transactions/export.csv?from=&to=` | M | CSV download |
+| GET | `/transactions/export.csv?from=&to=` | done | CSV download |
 | GET | `/transactions/export.pdf?from=&to=` | 2 | PDF download |
 
 ### Budgets
@@ -162,7 +162,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/analytics/dashboard?month=2026-11` | done | Totals, by category, budgets, goals, recent transactions |
 | GET | `/analytics/spending-by-category?from=&to=` | done | Category totals and percentages |
 | GET | `/analytics/trend?months=6` | done | Income vs expense per month |
-| GET | `/reports/monthly/2026-11` | M | Monthly summary JSON |
+| GET | `/reports/monthly/2026-11` | done | Monthly summary JSON |
 | POST | `/reports/monthly/2026-11/pdf` | 2 | Generate PDF (sync small, `202` + job for large) |
 | GET | `/reports/exports/{id}` | 2 | Export status + short-lived download URL |
 | GET | `/reports/exports/{id}/download` | 2 | Download file (auth required) |
@@ -361,6 +361,21 @@ Implemented (T-106):
 - Registration always creates the profile. If it is missing anyway, it is created with the defaults instead of failing.
 - `PATCH /api/v1/users/me` with `{ "display_name": "Asha R" }` changes the display name (1–100 characters, trimmed, no control characters) and returns the body above. Email changes are not part of this endpoint.
 - `POST /api/v1/users/me/onboarding/complete` marks onboarding as finished and returns the body above. Calling it again changes nothing and keeps the first completion time.
+
+### 3.4a Personal data export and account deletion (T-402)
+
+`POST /users/me/export` returns `200` with `Content-Disposition: attachment; filename="spendscope-export-2026-12-04.json"`: one JSON document with `format` (`spendscope-export`), `version` (1), `exported_at`, `account`, and one list per table that holds the user's data (`user_financial_profiles`, `categories`, `income_sources`, `transactions`, `budgets`, `savings_goals`, `goal_contributions`, `notification_preferences`, `refresh_tokens`). Soft-deleted rows are included with their `deleted_at`, because they are still stored until purged. Password and token hashes are never included. A test fails if a new table with a `user_id` column is missing from the export. The export is built synchronously; the asynchronous zip with receipt images (`report_exports`) comes with receipts in Phase 2.
+
+```http
+DELETE /api/v1/users/me
+{ "password": "<current password>" }
+```
+
+```json
+{ "purge_after": "2027-01-03T10:15:00Z", "detail": "You have been signed out everywhere. Sign in again before the purge date to cancel the deletion." }
+```
+
+`202`. Every refresh token is revoked and access tokens stop working at once. Signing in with the password before `purge_after` cancels the deletion. After that, the daily job `python -m app.jobs.purge_deleted_accounts` deletes the account, and `ON DELETE CASCADE` removes everything it owns (PRD FR-11). A wrong password returns `422` (`field: password`). Five wrong passwords in a minute pause deletion for the account (`429`), as for a password change.
 
 ### 3.5 Update profile
 
@@ -597,6 +612,20 @@ Implemented (T-303):
 - `GET /analytics/trend?months=6` (1–24): one entry per month, oldest first, ending with the current month; months without activity are zero.
 - Every figure is computed on read from the user's own live data. A start after the end, or a month count outside 1–24, returns `422`.
 
+### 3.10a Monthly summary (T-304)
+
+`GET /reports/monthly/2026-11` returns the month in review, compared with the month before:
+
+- **Totals:** `income_total`, `expense_total`, `net`, `savings_rate_percent` (or `null` without income), `transaction_count`.
+- **Daily average:** `average_daily_expense` is spending per day, over the days so far in the current month, otherwise over the whole month.
+- **Previous month:** `previous_month`, `previous_income_total`, `previous_expense_total`, and `expense_change_percent`, which is `null` when the previous month had no spending.
+- **By category:** `by_category` is the dashboard's list (sub-categories rolled up, D-25) plus `previous_amount` for each category.
+- **Budgets:** `budgets` has the same shape as `GET /budgets?month=`.
+- **Goals:** `saved_to_goals` is the net of goal contributions dated in the month (D-17: not spending).
+- **Largest expenses:** `largest_expenses` holds the top 3.
+
+A month outside 2000-01 to 2100-12, or not in `YYYY-MM` form, returns `422`.
+
 ### 3.11 CSV export
 
 ```http
@@ -612,6 +641,13 @@ Content-Disposition: attachment; filename="spendscope-transactions-2026-11-01_20
 date,type,amount,currency,category,income_source,merchant,note,payment_method,source
 2026-11-29,expense,450.00,INR,Groceries,,Fresh Mart,Weekly groceries,upi,manual
 ```
+
+Implemented (T-401):
+
+- **Range:** `from` and `to` are inclusive and default to the current month in the profile's time zone; a start after the end returns `422`. Only the user's own live transactions are included, oldest first.
+- **Columns:** `category` and `income_source` are names; `source` is how the row was created.
+- **Excel:** the file is UTF-8 with a byte order mark, so Excel shows non-ASCII text correctly.
+- **Formula injection (SECURITY.md §7):** user-written text (category, income source, merchant, note) that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`.
 
 ### 3.12 Upload receipt (Phase 2)
 

@@ -52,8 +52,8 @@ SpendScope/
 │   │   ├── core/                # config.py, database.py, errors.py, logging.py [M0]; security.py [M1, password hashing done]
 │   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate (base.py [M0]; user, profile, notification_preferences, refresh_token, category [M1]; income_source, transaction [M2]; budget, savings_goal [M3])
 │   │   ├── schemas/             # Pydantic request/response models
-│   │   ├── services/            # business logic per feature (auth_, user_, category_ [M1]; income_source_, transaction_ [M2]; budget_, goal_, analytics_service.py [M3])
-│   │   ├── repositories/        # data access, always user-scoped (user_, refresh_token_, category_ [M1]; income_source_, transaction_ [M2]; budget_, goal_, analytics_ [M3])
+│   │   ├── services/            # business logic per feature (auth_, user_, category_ [M1]; income_source_, transaction_ [M2]; budget_, goal_, analytics_service.py [M3]; account_, export_service.py [M4])
+│   │   ├── repositories/        # data access, always user-scoped (user_, refresh_token_, category_ [M1]; income_source_, transaction_ [M2]; budget_, goal_, analytics_ [M3]; export_ [M4])
 │   │   ├── integrations/        # new: llm/, ocr/, email/, storage/
 │   │   ├── jobs/                # new: recurring.py, notifications.py, reports.py, __main__.py
 │   │   └── utils/               # ids.py (UUIDv7) [M1]; later money.py, dates.py, csv helpers

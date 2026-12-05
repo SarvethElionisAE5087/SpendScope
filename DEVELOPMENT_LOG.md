@@ -19,7 +19,8 @@
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
-- M3 on `feature/m3-budgets`: T-301 budgets API (`ece1a24`); T-302 goals (migration `0008`), T-303 analytics, and the Flutter T-305 dashboard and T-306 budgets/goals screens (committed as `ce0c2a4` and `47b2bbe`; verified on the Android emulator and Windows, with two fixes from that check).
+- M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
+- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (not yet committed).
 
 ### Pending
 
@@ -429,3 +430,27 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
     - The goal page centred its content vertically (it reused `FormPage`); it is now a top-aligned page.
     - Each fix has a widget test.
   - **Tooling:** the Windows app is now driven without touching the rest of the desktop. Screenshots come from the app window (`PrintWindow`), and clicks and typing are posted to its `FLUTTERVIEW` window.
+
+## 2026-12-04 – M3 merged; T-304, T-401, T-402 (backend); receipt and AI scopes
+
+- **M3:** the device-check fixes were committed as `814eb98`, and `feature/m3-budgets` was merged into `main` as `5236c7a`.
+- **Before a GitHub push:**
+  - `.env` is ignored and was never committed; only `.env.example` is tracked.
+  - A scan of every commit found no real secret from `.env` and no token or private-key patterns. It prints key names only.
+  - The local `.env` still uses the placeholder `JWT_SECRET`, which is fine for development only.
+  - The `gh` CLI is not installed, so the owner creates the private repository and pushes.
+- **T-304** (`GET /reports/monthly/{month}`, `app/api/v1/reports.py`):
+  - The month's totals, savings rate, transaction count and daily average.
+  - The previous month's totals and the change in spending; categories with their previous amount.
+  - The month's budgets, net goal contributions and the 3 largest expenses.
+- **T-401** (`GET /transactions/export.csv`, `export_service.py`):
+  - The inclusive range defaults to this month. The file is UTF-8 with a byte order mark for Excel.
+  - Text starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`.
+- **T-402**:
+  - **Export:** `POST /users/me/export` returns one JSON file with every table that has a `user_id`. A test fails if a new table is missing. Hashes are never included.
+  - **Deletion:** `DELETE /users/me` needs the password and revokes every session at once; access tokens stop working because the account can no longer sign in.
+  - **Cancellation:** signing in during the 30-day grace period cancels the deletion. That changes an M1 rule; `test_auth_login.py` now checks that an account past the grace period cannot sign in.
+  - **Purge:** `python -m app.jobs.purge_deleted_accounts` hard-deletes accounts after the grace period, and `ON DELETE CASCADE` removes their data. It still needs scheduling (T-404).
+  - **Rate limit:** wrong passwords for deletion are limited per account.
+- The isolation self-check now treats only `id` and `*_id` path parameters as IDs, so `{month}` is not one.
+- **Verification:** `pytest` 533 passed; `ruff`, `mypy --strict` (107 files) and `alembic check` clean.

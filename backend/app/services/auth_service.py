@@ -7,7 +7,7 @@ AppError subclasses, which the API turns into problem+json responses.
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -58,6 +58,10 @@ def _invalid_credentials() -> AuthenticationError:
 
 def _email_taken() -> ConflictError:
     return ConflictError("An account with this email already exists.", code="email_taken")
+
+
+# An account stays restorable this long after its owner asks to delete it (T-402).
+DELETION_GRACE = timedelta(days=30)
 
 
 def can_sign_in(user: User) -> bool:
@@ -168,7 +172,14 @@ def login(
     if user is None:
         verify_dummy_password(password)  # same time as a real check (SECURITY.md §2)
         raise _invalid_credentials()
-    if not verify_password(user.password_hash, password) or not can_sign_in(user):
+    if not verify_password(user.password_hash, password):
+        raise _invalid_credentials()
+    requested = user.deletion_requested_at
+    if requested is not None and user.is_active and datetime.now(UTC) < requested + DELETION_GRACE:
+        # Signing in during the deletion grace period cancels the deletion (T-402).
+        user.deletion_requested_at = None
+        logger.info("Account deletion cancelled by signing in", extra={"user_id": str(user.id)})
+    if not can_sign_in(user):
         raise _invalid_credentials()
 
     now = datetime.now(UTC)
