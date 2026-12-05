@@ -72,15 +72,17 @@ class SpendScopeLogoMark extends StatelessWidget {
               colors: [AppColors.emerald400, AppColors.emerald700],
             ),
           ),
-          child: const CustomPaint(painter: _LogoMarkPainter()),
+          child: const CustomPaint(painter: SpendScopeMarkPainter()),
         ),
       ),
     );
   }
 }
 
-class _LogoMarkPainter extends CustomPainter {
-  const _LogoMarkPainter();
+/// The white lens-and-trend mark, drawn to fit [Size.shortestSide]. Also used
+/// by tool/generate_icons_test.dart to draw the app icons.
+class SpendScopeMarkPainter extends CustomPainter {
+  const SpendScopeMarkPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -114,5 +116,5 @@ class _LogoMarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LogoMarkPainter oldDelegate) => false;
+  bool shouldRepaint(SpendScopeMarkPainter oldDelegate) => false;
 }

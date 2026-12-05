@@ -104,3 +104,18 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# Windows installer (T-406), read by the `msix` packaging tool:
+#   dart run msix:create
+# The tool itself (`msix` as a dev dependency) is not added yet: it needs the owner's approval,
+# and signing the package needs a certificate (a test certificate for side-loading, or the
+# Microsoft Store's own signing). The package version follows `version:` above.
+msix_config:
+  display_name: SpendScope
+  publisher_display_name: Mugesh M
+  identity_name: in.spendscope.app
+  logo_path: windows\packaging\spendscope_logo.png
+  # Only network access to the SpendScope backend; no other device capabilities.
+  capabilities: internetClient
+  languages: en-in
+  install_certificate: false

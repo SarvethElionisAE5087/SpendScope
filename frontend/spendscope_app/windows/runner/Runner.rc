@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "SpendScope" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "spendscope_app" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 SpendScope. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Mugesh M" "\0"
             VALUE "OriginalFilename", "spendscope_app.exe" "\0"
             VALUE "ProductName", "SpendScope" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

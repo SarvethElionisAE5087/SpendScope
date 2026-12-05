@@ -1,0 +1,7 @@
+# Copy to android/key.properties (git-ignored) and fill in. Never commit the real file or the key.
+# Keep the keystore outside the repository, for example in your user folder, and back it up:
+# losing the upload key means asking Google Play to reset it.
+storeFile=C:/Users/<you>/.android-keys/spendscope-upload.jks
+storePassword=<the keystore password>
+keyAlias=upload
+keyPassword=<the key password>

@@ -20,7 +20,7 @@
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
 - M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
-- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (not yet committed).
+- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (`fa40d56`, `cdd166c`, `7f1d356`); T-405 and T-406 work (not yet committed).
 
 ### Pending
 
@@ -512,3 +512,30 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - The new checkboxes validated against a stale value, so their error did not clear when ticked; they now check the field's own value.
   - Loading the documents through the asset bundle's cache made a test hang depending on test order; the two small files are now read without the cache.
 - **Verification:** `pytest` 546 passed; `ruff`, `mypy --strict` (112 files) and `alembic check` clean; migration 0009 applied to the development database. `flutter analyze` clean; `flutter test` 165 passed (new: document copies and placeholders, the updated-terms gate, reading documents before signing up, the 18+ box, accessibility).
+
+## 2026-12-05 – Device check of T-407; T-405 Android release setup; icons; MSIX configuration
+
+- **Leftovers from the previous session:** the backend shell had already ended (port 8000 free). An idle Gradle daemon was reused for the builds, then stopped.
+- **T-407 device check:**
+  - **Android:**
+    - The test account, on the old draft consent, was held on "Please review our updated terms".
+    - The Terms of Use and the Privacy Notice opened in the viewer, and the link between them worked.
+    - Accepting stored version 2026-12 and the age confirmation, then showed the dashboard.
+    - At sign-up, submitting without "I am 18 or older" showed the error. A new account (`e2e-t407@example.test`) with both boxes went straight to onboarding, with both recorded.
+  - **Windows:** with the test account's consent reset to the draft, the gate appeared; the Privacy Notice read cleanly; accepting showed the dashboard.
+  - **Fixed after the check:** the gate's two "Read…" buttons touched when they wrapped (now `runSpacing`); table labels ending in "?" got an extra colon.
+- **T-405 Android release:**
+  - **Application ID:** `in.spendscope.app` (namespace too; the Kotlin package is written with `` `in` ``).
+  - **Signing:** release signing comes from the git-ignored `android/key.properties` (template `key.properties.example`), falling back to the debug key with a warning. The owner creates the upload key (frontend README).
+  - **Cleartext:** `android:usesCleartextTraffic="false"`.
+- **Found on the emulator:** a release APK built with `API_BASE_URL=http://10.0.2.2:8000` still reached the HTTP backend; the log shows a 401 from a deliberately wrong password. Flutter's networking ignores Android's cleartext setting.
+  - **Fix:** `SecureConnectionInterceptor` in `core/network/api_client.dart` allows only HTTPS in release builds, and plain HTTP to `10.0.2.2`, `localhost` and `127.0.0.1` in debug builds. It applies to Windows too.
+  - **Re-checked:** the rebuilt release APK shows "SpendScope only connects to its server over a secure connection (HTTPS)", and the backend received no request.
+  - **Tests:** `test/core/network/secure_connection_test.dart`.
+- **Icons:** `tool/generate_icons_test.dart` draws them with the in-app logo painter (now public `SpendScopeMarkPainter`):
+  - **Android:** legacy mipmaps, plus an adaptive icon with the gradient background as an XML drawable, the mark as foreground and a monochrome layer for themed icons.
+  - **Windows:** `app_icon.ico` with PNG images at 16–256 px.
+  - **MSIX:** a 512 px logo.
+  - **Checked:** the new icon on the emulator's home screen, and in the icon extracted from the Windows `.exe`. The `.exe` copyright now reads "Copyright (C) 2026 Mugesh M".
+- **T-406 MSIX:** `msix_config` in `pubspec.yaml` (display name, publisher Mugesh M, identity `in.spendscope.app`, the logo, `internetClient` only, `en-in`). The `msix` tool and a signing certificate wait for the owner's approval.
+- **Verification:** `flutter analyze` clean; `flutter test` 169 passed. Release APK and Windows release build both build.
