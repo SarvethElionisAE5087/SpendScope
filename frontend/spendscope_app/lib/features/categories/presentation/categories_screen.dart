@@ -292,6 +292,8 @@ class _CategoryDialogState extends ConsumerState<_CategoryDialog> {
     final editing = widget.category != null;
     final kindLabel = widget.kind == 'income' ? 'income' : 'expense';
     return AlertDialog(
+      // Scrolls when large text makes it taller than the screen (T-408).
+      scrollable: true,
       title: Text(editing ? 'Edit category' : 'New $kindLabel category'),
       content: SizedBox(
         width: AppLayout.panelMaxWidth,

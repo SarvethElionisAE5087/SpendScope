@@ -110,12 +110,12 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 |---|---|---|---|
 | T-401 | CSV export with formula-injection escaping (**done** 2026-12-04; Flutter: More → Export transactions (CSV), saved with `file_picker`; see API_DOCUMENTATION.md §3.11) | P0 | S |
 | T-402 | Full data export and account deletion (**done** 2026-12-04: JSON export, password-confirmed deletion with a 30-day grace period, purge job; Flutter: More → Download all my data, Delete account; see API_DOCUMENTATION.md §3.4a) | P0 | M |
-| T-403 | Security checklist pass (SECURITY.md §11) | P0 | S |
+| T-403 | Security checklist pass (SECURITY.md §11) (**done** 2026-12-05: two fixes, exponent money strings and the missing per-account limit; results in SECURITY.md §11) | P0 | S |
 | T-404 | Hosting setup, HTTPS, managed PostgreSQL, backups | P0 | M |
 | T-405 | Android release config (signing outside repo, no cleartext, backup exclusions) (**done** 2026-12-05: application ID `in.spendscope.app`; release signing from the git-ignored `android/key.properties`, falling back to the debug key; HTTPS enforced in the app's HTTP client, because Flutter ignores Android's cleartext setting; new launcher icons, adaptive with a monochrome layer). The upload key itself is created by the owner (frontend README). | P0 | S |
-| T-406 | Windows packaging (MSIX) (in progress: new `app_icon.ico`, `msix_config` in pubspec.yaml and a 512 px logo; adding the `msix` tool, the signing certificate and a test install wait for the owner) | P1 | S |
+| T-406 | Windows packaging (MSIX) (in progress: icon, logo and `msix_config`; `msix` 3.18.0 added; an unsigned package builds with the right identity and capabilities. Signing with the owner's own test certificate (`windows/packaging/New-TestCertificate.ps1`) and a test install are the owner's steps.) | P1 | S |
 | T-407 | Privacy notice and terms screens (**done** 2026-12-05: documents bundled from `docs/legal` and readable signed in or out; 18+ and terms boxes at sign-up; existing accounts must accept version `2026-12` before using the app; `POST /users/me/terms`, migration `0009`) | P0 | S |
-| T-408 | Accessibility and responsive layout pass | P1 | S |
+| T-408 | Accessibility and responsive layout pass (**done** 2026-12-05: `test/accessibility/` opens 18 screens at 2x text on a 320 x 568 phone; fixed amount rows, the month switcher, dialogs that could not scroll, and dialog button contrast) | P1 | S |
 | T-409 | Write the terms of use and privacy notice (DPDP Act 2023 notice: what is collected, why, retention, rights, grievance contact). Registration records consent to `draft-2026-12` (`currentTermsVersion` in `features/auth/data/auth_api.dart`); publish the documents under a real version, show them from T-407's screens, and ask accounts that accepted an older version to accept the new one. **Must be done before any user outside the team signs up.** (Draft ready for owner review 2026-12-05: `docs/legal/PRIVACY_NOTICE.md`, `TERMS_OF_USE.md`, `REVIEW_CHECKLIST.md`.) | P0 | S |
 
 ### Phase 2

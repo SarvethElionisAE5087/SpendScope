@@ -14,14 +14,21 @@ const String apiBaseUrl = String.fromEnvironment(
 /// in android/app/src/debug/res/xml/network_security_config.xml.
 const Set<String> developmentHosts = {'10.0.2.2', 'localhost', '127.0.0.1'};
 
+/// Loopback addresses: traffic to them never leaves the computer, so even a
+/// release build may use plain HTTP to them (a locally installed MSIX test
+/// build talking to a local backend).
+const Set<String> loopbackHosts = {'localhost', '127.0.0.1'};
+
 /// Whether the app may send a request to [uri] (docs/SECURITY.md §5).
 ///
-/// Release builds use HTTPS only. Flutter's networking does not go through
-/// Android's cleartext setting (verified on the emulator on 2026-12-05), so
-/// this check is what keeps traffic off plain HTTP, on Windows too.
+/// Release builds use HTTPS, except to this computer itself. Flutter's
+/// networking does not go through Android's cleartext setting (verified on
+/// the emulator on 2026-12-05), so this check is what keeps traffic off plain
+/// HTTP, on Windows too.
 bool isAllowedConnection(Uri uri, {bool release = kReleaseMode}) =>
     uri.scheme == 'https' ||
-    (!release && uri.scheme == 'http' && developmentHosts.contains(uri.host));
+    (uri.scheme == 'http' &&
+        (release ? loopbackHosts : developmentHosts).contains(uri.host));
 
 /// Why a request was stopped before it left the device.
 class InsecureConnectionError implements Exception {

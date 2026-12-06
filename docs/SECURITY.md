@@ -153,9 +153,9 @@ Implemented (T-205, `backend/tests/test_isolation.py`): a second user tries the 
 
 ## 8. API security
 
-- HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2` (implemented in `android/app/src/debug/res/xml/network_security_config.xml`, which also allows `localhost` and `127.0.0.1`). **Flutter's own networking ignores that Android setting** (seen on the emulator on 2026-12-05: a release build reached an HTTP backend). So the app's HTTP client also refuses plain HTTP: `SecureConnectionInterceptor` in `core/network/api_client.dart` allows only HTTPS in release builds, and plain HTTP to the three development hosts in debug builds, on Android and Windows alike.
+- HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2` (implemented in `android/app/src/debug/res/xml/network_security_config.xml`, which also allows `localhost` and `127.0.0.1`). **Flutter's own networking ignores that Android setting** (seen on the emulator on 2026-12-05: a release build reached an HTTP backend). So the app's HTTP client also refuses plain HTTP: `SecureConnectionInterceptor` in `core/network/api_client.dart` allows only HTTPS in release builds (plain HTTP only to the loopback addresses `localhost` and `127.0.0.1`, whose traffic never leaves the computer, so a locally installed test build can reach a local backend), and plain HTTP to the three development hosts in debug builds, on Android and Windows alike.
 - **Rate limiting** (in-process limiter backed by PostgreSQL or memory in MVP): login 5/min per IP+email with exponential backoff, register 3/min per IP, password reset 3/hour per email, assistant per-user daily quota, general 120 req/min per user.
-  - **Implemented (T-105, `backend/app/core/rate_limit.py`):** the login and registration limits.
+  - **Implemented (T-105, `backend/app/core/rate_limit.py`):** the login and registration limits; per-account lockouts for wrong passwords in a password change (T-110) and an account deletion (T-402); and, since the T-403 review, the general limit of 120 signed-in requests a minute per account, checked in `get_auth_context`.
   - **Login:** counts *failed* attempts per client IP and email (normalised to lower case). Five within 60 s lock that key for 60 s, and each further lockout doubles (120 s, 240 s …, capped at 60 min). The lock is checked before the password. A successful login clears the count, and a day without failures resets the backoff.
   - **Registration:** counts every well-formed attempt per IP, including ones rejected with 409 or 422; malformed requests do not count.
   - **Responses:** `429 rate_limited` with `Retry-After`. Log entries name the limiter but not the email or IP.
@@ -208,6 +208,29 @@ The assistant must only access financial data belonging to the authenticated use
 - [ ] No sensitive values appear in logs for the happy path and error path.
 - [ ] Rate limits apply where defined.
 - [ ] New secrets added only to `.env.example` as placeholders.
+
+### Review of 2026-12-05 (T-403, end of M4)
+
+Every endpoint through T-402 and T-407 was checked against the list above. Where possible the checks are tests that cover new routes and fields automatically.
+
+| Check | How it is verified | Result |
+|---|---|---|
+| Unauthenticated request returns 401 | `tests/test_route_protection.py` calls every route except a short public list | Pass |
+| Second user cannot reach the first user's records | `tests/test_isolation.py` covers every ID in a path, body or query, the lists, the dashboard and the monthly report. `tests/test_exports_and_deletion.py` covers the CSV and JSON exports. | Pass |
+| Invalid money values rejected | `tests/test_security_checklist.py` sends 10 bad values to every money field of every request body and query (11 fields): JSON numbers, 3 decimals, exponent, NaN, Infinity, too large, empty, commas | **Fixed:** exponent strings such as `"1e3"` were accepted. Money strings must now be plain digits (`_PLAIN_DECIMAL` in `schemas/common.py`). |
+| No sensitive values in logs | `tests/test_security_checklist.py` runs a full flow: register, a failed login, a transaction with merchant and note, an invalid amount, both exports, refresh, a wrong and a right account deletion. It then searches every log record. | Pass: no password, token, email, merchant, note or amount in any record |
+| Rate limits where defined | Login, registration, password change and account deletion each have tests; the general per-account limit is in `tests/test_security_checklist.py` | **Fixed:** the general limit of 120 requests a minute per account was documented but missing. Password reset (T-505) and the assistant quota (Phase 2) come with their features. |
+| Secrets only as placeholders | Git history scan for `.env` values and key or token patterns (2026-12-04); `tests/test_config.py` rejects the placeholder `JWT_SECRET` outside development | Pass. The local `.env` still uses placeholders, which is fine for development only. |
+
+App side, from the same review:
+- Release builds connect only over HTTPS (`SecureConnectionInterceptor`; found on the emulator, see §8).
+- Tokens are kept in secure storage, and Android backup is off.
+- Release signing keys stay outside the repository (`android/key.properties`, git-ignored).
+
+Still open before public release:
+- The rate limits are kept in memory for each process, so they need a shared store with several workers (T-404).
+- HTTPS and HSTS at the reverse proxy (T-404).
+- A lawyer's review of the legal documents (`docs/legal/REVIEW_CHECKLIST.md`).
 
 ## 12. Items not yet implemented (by design)
 

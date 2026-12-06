@@ -58,6 +58,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  msix: ^3.18.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -105,17 +106,21 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# Windows installer (T-406), read by the `msix` packaging tool:
-#   dart run msix:create
-# The tool itself (`msix` as a dev dependency) is not added yet: it needs the owner's approval,
-# and signing the package needs a certificate (a test certificate for side-loading, or the
-# Microsoft Store's own signing). The package version follows `version:` above.
+# Windows installer (T-406), built with the `msix` dev tool. For a local test install, sign it
+# with your own self-signed certificate (windows/packaging/New-TestCertificate.ps1 creates one
+# outside the repository) and pass its path and password on the command line, never here:
+#   dart run msix:create --certificate-path "$env:USERPROFILE\.spendscope-keys\spendscope-msix-test.pfx" --certificate-password <password>
+# Do not use the msix tool's built-in test certificate: its private key is public.
+# The package version follows `version:` above.
 msix_config:
   display_name: SpendScope
   publisher_display_name: Mugesh M
   identity_name: in.spendscope.app
+  # Must equal the certificate's subject (see New-TestCertificate.ps1).
+  publisher: CN=SpendScope Test, O=Mugesh M, C=IN
   logo_path: windows\packaging\spendscope_logo.png
   # Only network access to the SpendScope backend; no other device capabilities.
   capabilities: internetClient
   languages: en-in
+  # The owner trusts the certificate on their PC themselves.
   install_certificate: false

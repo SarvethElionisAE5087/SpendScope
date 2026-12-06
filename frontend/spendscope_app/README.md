@@ -56,7 +56,12 @@ The default is `http://127.0.0.1:8000`, and the client adds `/api/v1/`. The Andr
   ```
 
 - **Icons:** generated from the in-app logo painter. After changing the logo, run `flutter test tool/generate_icons_test.dart` to redraw the Android launcher icons (legacy and adaptive), `windows/runner/resources/app_icon.ico` and `windows/packaging/spendscope_logo.png`.
-- **Windows installer:** `msix_config` in `pubspec.yaml` describes the MSIX package. Building it needs the `msix` tool (`dart run msix:create`) and a signing certificate, both still to be approved.
+- **Windows installer (MSIX):** settings in `msix_config` (`pubspec.yaml`); the `msix` dev tool builds it.
+  1. Create your own test certificate once: `powershell -File windows\packaging\New-TestCertificate.ps1`. It asks for a password and writes `spendscope-msix-test.pfx` and `.cer` to `%USERPROFILE%\.spendscope-keys\`, outside the repository.
+  2. Build and sign: `dart run msix:create --certificate-path "$env:USERPROFILE\.spendscope-keys\spendscope-msix-test.pfx" --certificate-password <your password>`. The package is `build\windows\x64\runner\Release\spendscope_app.msix`.
+  3. Trust the `.cer` (for example "Local Machine > Trusted People" in `certlm.msc`), then open the `.msix` to install it.
+
+  Never use the `msix` tool's built-in test certificate: its private key is public. Release builds talk to the backend over HTTPS, except to `127.0.0.1` or `localhost` on the same computer, so a locally installed package can use the local backend.
 
 ## Project structure
 

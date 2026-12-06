@@ -39,8 +39,15 @@ void main() {
       );
     });
 
-    test('release builds never use plain HTTP', () {
-      for (final host in ['10.0.2.2', 'localhost', '127.0.0.1', 'example.in']) {
+    test('release builds use plain HTTP only to this computer', () {
+      for (final host in ['localhost', '127.0.0.1']) {
+        expect(
+          isAllowedConnection(Uri.parse('http://$host:8000/a'), release: true),
+          isTrue,
+        );
+      }
+      // 10.0.2.2 leaves the Android device (it is the emulator's host).
+      for (final host in ['10.0.2.2', 'example.in', '192.168.1.5']) {
         expect(
           isAllowedConnection(Uri.parse('http://$host:8000/a'), release: true),
           isFalse,
@@ -52,7 +59,7 @@ void main() {
   test('a refused request never reaches the network', () async {
     final backend = FakeBackend()
       ..reply('GET', 'health', 200, {'status': 'ok'});
-    final dio = Dio(BaseOptions(baseUrl: 'http://10.0.2.2:8000/api/v1/'))
+    final dio = Dio(BaseOptions(baseUrl: 'http://example.in/api/v1/'))
       ..httpClientAdapter = backend
       ..interceptors.add(const SecureConnectionInterceptor(release: true));
 

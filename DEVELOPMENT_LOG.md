@@ -20,7 +20,7 @@
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
 - M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
-- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (`fa40d56`, `cdd166c`, `7f1d356`); T-405 and T-406 work (not yet committed).
+- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (`fa40d56`, `cdd166c`, `7f1d356`); T-405 and T-406 (`2ff06a4`, `07a6e5a`); MSIX tool, T-403 and T-408 (not yet committed).
 
 ### Pending
 
@@ -539,3 +539,25 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Checked:** the new icon on the emulator's home screen, and in the icon extracted from the Windows `.exe`. The `.exe` copyright now reads "Copyright (C) 2026 Mugesh M".
 - **T-406 MSIX:** `msix_config` in `pubspec.yaml` (display name, publisher Mugesh M, identity `in.spendscope.app`, the logo, `internetClient` only, `en-in`). The `msix` tool and a signing certificate wait for the owner's approval.
 - **Verification:** `flutter analyze` clean; `flutter test` 169 passed. Release APK and Windows release build both build.
+
+## 2026-12-05 – MSIX build, T-403 security review, T-408 accessibility pass
+
+- **Commits:** `2ff06a4` (HTTPS-only release, device-check fixes) and `07a6e5a` (Android release setup, icons, MSIX settings, docs). `android/key.properties` stays ignored.
+- **Signed Android bundle:** not built yet. The owner's `android/key.properties` still holds the template placeholders for `storeFile`, `storePassword` and `keyPassword`, and no keystore exists at the template path. This was checked by key name only; the values were never printed. The build runs once the file is filled in.
+- **MSIX:**
+  - Added `msix` 3.18.0 (dev). Its built-in test certificate has a public private key, so it is not used.
+  - `windows/packaging/New-TestCertificate.ps1` lets the owner create their own self-signed certificate (subject `CN=SpendScope Test, O=Mugesh M, C=IN`, as `publisher` in `msix_config`).
+  - `dart run msix:create --sign-msix false` built an unsigned package whose manifest has identity `in.spendscope.app`, that publisher, `internetClient` plus `runFullTrust`, and `en-in`.
+  - Release builds may now use plain HTTP to `localhost` and `127.0.0.1` only (traffic that never leaves the computer), so a locally installed package can reach the local backend. `10.0.2.2` and everything else stay HTTPS-only.
+- **T-403 (SECURITY.md §11):** new `tests/test_security_checklist.py`, covering every money field, the logs of a full flow and the per-account limit. Two fixes:
+  - **Exponent money strings:** `"1e3"` was accepted on all 11 money fields; money strings must now be plain digits.
+  - **Per-account limit:** the general limit of 120 signed-in requests a minute was documented but missing; it is now in `get_auth_context`.
+  - **Already covered** by existing self-checking tests: requests without sign-in, two-user isolation and secrets.
+- **T-408:** new `test/accessibility/large_text_small_screen_test.dart` opens 18 screens (dashboard, transactions and form, budgets and dialog, goals, goal page and money dialog, More, categories, income sources, Privacy Notice, delete account, updated terms, onboarding, welcome, login, registration). Each runs at 2x text on a 320 x 568 phone with long names and large amounts, and must meet the tap-target, label and contrast guidelines. Fixes:
+  - **Amount rows:** a ListTile with a trailing amount failed to lay out; with thousands of cascading errors the first run seemed to hang. The new `AmountTile` puts the amount below the title when it does not fit beside it, and a screen reader reads the row as one item. It is used on the dashboard and the transaction list.
+  - **Month switcher:** the month name now wraps.
+  - **Dialogs:** budget, goal, money, category and income source dialogs scroll.
+  - **Dialog contrast:** Material's default dialog background left green button text at 4.49:1; dialogs now use the card surface.
+- **Verification:**
+  - Backend: `pytest` 661 passed; `ruff` and `mypy --strict` (113 files) clean.
+  - App: `flutter analyze` clean; `flutter test` 187 passed.

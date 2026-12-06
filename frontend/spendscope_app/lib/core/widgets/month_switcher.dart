@@ -23,11 +23,15 @@ class MonthSwitcher extends StatelessWidget {
           icon: const Icon(Icons.chevron_left),
           onPressed: () => onChanged(Months.add(month, -1)),
         ),
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            Months.label(month),
-            style: Theme.of(context).textTheme.titleMedium,
+        // Flexible: with large text the month wraps instead of overflowing.
+        Flexible(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              Months.label(month),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           ),
         ),
         IconButton(

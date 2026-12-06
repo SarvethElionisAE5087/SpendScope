@@ -9,6 +9,7 @@ import 'package:spendscope_app/core/formatting/months.dart';
 import 'package:spendscope_app/core/layout/app_layout.dart';
 import 'package:spendscope_app/core/money/money.dart';
 import 'package:spendscope_app/core/network/api_exception.dart';
+import 'package:spendscope_app/core/widgets/amount_tile.dart';
 import 'package:spendscope_app/core/widgets/category_avatar.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/core/widgets/month_switcher.dart';
@@ -189,15 +190,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: Column(
             children: [
               for (final t in data.recent)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(t.merchant ?? t.categoryName ?? 'Income'),
-                  subtitle: Text(Dates.dayHeading(t.occurredOn)),
-                  trailing: Text(
-                    t.type == 'income'
-                        ? money(t.amount, signed: true)
-                        : '−${money(t.amount)}',
-                  ),
+                AmountTile(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  title: t.merchant ?? t.categoryName ?? 'Income',
+                  subtitle: Dates.dayHeading(t.occurredOn),
+                  amount: t.type == 'income'
+                      ? money(t.amount, signed: true)
+                      : '−${money(t.amount)}',
                 ),
             ],
           ),
@@ -352,17 +351,16 @@ class _CategoryChart extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         for (final (index, item) in items.indexed)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
+          AmountTile(
+            padding: const EdgeInsets.symmetric(vertical: 6),
             leading: CategoryAvatar(
               icon: item.icon,
               color: item.color ?? _palette[index % _palette.length],
               size: 32,
             ),
-            title: Text(item.name),
-            subtitle: Text('${item.percent}%'),
-            trailing: Text(money(item.amount)),
+            title: item.name,
+            subtitle: '${item.percent}%',
+            amount: money(item.amount),
           ),
       ],
     );
