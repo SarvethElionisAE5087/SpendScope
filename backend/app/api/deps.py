@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AuthenticationError
+from app.core.rate_limit import auth_rate_limits
 from app.core.security import ExpiredTokenError, InvalidTokenError, decode_access_token
 from app.models import User
 from app.repositories import user_repository
@@ -48,6 +49,7 @@ def get_auth_context(
     user = user_repository.get_by_id(db, claims.user_id)
     if user is None or not can_sign_in(user):
         raise AuthenticationError("The access token is not valid.")
+    auth_rate_limits.per_user.hit(str(user.id))
     return AuthContext(user=user, session_id=claims.session_id)
 
 

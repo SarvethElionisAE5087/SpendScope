@@ -67,13 +67,17 @@ def _hex_color(value: str) -> str:
     return color
 
 
+_PLAIN_DECIMAL = re.compile(r"-?\d+(\.\d+)?")
+
+
 def _decimal_string(value: object) -> object:
     """Money arrives as a decimal string such as "1250.50", never a JSON number.
 
     A JSON number would be read as a binary float first (0.1 + 0.2 != 0.3), so the API
-    accepts strings only (docs/API_DOCUMENTATION.md §1).
+    accepts strings only (docs/API_DOCUMENTATION.md §1), written as plain digits: "1e3",
+    "NaN" or "1,000" are refused (found by the T-403 checklist test).
     """
-    if not isinstance(value, str):
+    if not isinstance(value, str) or not _PLAIN_DECIMAL.fullmatch(value.strip()):
         raise ValueError('must be a decimal string such as "1250.50"')
     return value
 

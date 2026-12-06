@@ -222,7 +222,14 @@ class AuthRateLimits:
         )
     )
 
+    # Every signed-in request, per account (docs/SECURITY.md §8: "general 120 req/min per
+    # user"). Limits a stolen token or a runaway client; normal use stays far below it.
+    per_user: SlidingWindowLimiter = field(
+        default_factory=lambda: SlidingWindowLimiter("per_user", limit=120, window_seconds=60)
+    )
+
     def reset(self) -> None:
+        self.per_user.reset()
         self.registration.reset()
         self.login_failures.reset()
         self.change_password_failures.reset()
