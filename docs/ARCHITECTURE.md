@@ -313,7 +313,14 @@ Provider options (decision deferred, see [DECISIONS.md §5](DECISIONS.md#5-defer
 
 **Chosen (D-09, 2026-12-08): Tesseract on our own server**, images only (JPEG, PNG) at first. The code depends only on the `OcrProvider` interface, with a fake provider for tests, so a cloud provider can be added later with the separate `cloud_ocr_enabled` opt-in. OCR results are never saved without user confirmation.
 
-**Built so far (T-508, 2026-12-08):** steps 2–4 of the flow above, with PNG kept as PNG (screenshots stay sharp) and images re-encoded without metadata; the same file uploaded twice returns the first receipt. Receipts wait as `pending` until OCR (T-509) is added.
+**Built so far (2026-12-08):** steps 2–8 of the flow above.
+- **Upload (T-508):** PNG is kept as PNG (screenshots stay sharp) and images are re-encoded without metadata. The same file uploaded twice returns the first receipt.
+- **Reading (T-509, T-519):** a FastAPI background task, as allowed in step 5.
+  - `app/integrations/ocr.py` runs Tesseract on a grayscale copy of the cleaned image (enlarged to at least 1200 px wide), with `--psm 4` and TSV output for word confidences.
+  - `app/services/receipt_parsing.py` masks UPI IDs, emails and phone numbers, recognises UPI screenshots, and suggests the fields.
+  - The job runner (D-08) can take this over later without changing the API.
+- **Confirming (T-521, server side):** `POST /receipts/{id}/confirm` reuses the transaction validation (`transaction_service.add_transaction`) and links the receipt in the same commit.
+- **Developer tool:** `python -m tools.scan_receipt <images>` (from `backend/`) runs the same path on local images without the database.
 
 ## 10. Email integration (Phase 2)
 

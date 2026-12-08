@@ -186,8 +186,8 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/receipts` | 2 | List, newest first, `?limit=` 1–100 (built, T-508) |
 | GET | `/receipts/{id}` | 2 | Status and extracted fields (built, T-508) |
 | GET | `/receipts/{id}/image` | 2 | The stored image (auth required, no public URLs, `Cache-Control: no-store`; built, T-508) |
-| POST | `/receipts/{id}/confirm` | 2 | Create transaction from reviewed fields |
-| POST | `/receipts/{id}/reprocess` | 2 | Retry OCR |
+| POST | `/receipts/{id}/confirm` | 2 | Create transaction from reviewed fields → `201`; `409` once confirmed (built, T-509) |
+| POST | `/receipts/{id}/reprocess` | 2 | Read the image again → `202`; `409` once confirmed (built, T-509) |
 | DELETE | `/receipts/{id}` | 2 | Delete receipt and file at once; a linked transaction is kept (built, T-508) |
 | PATCH | `/users/me/profile` `{ "cloud_ocr_enabled": true }` | 2 | Separate opt-in before any image goes to a cloud OCR provider; records consent time |
 
@@ -497,7 +497,7 @@ Validation: `amount` > 0, ≤ 2 decimals, ≤ 999,999,999,999.99; `occurred_on` 
 
 Implemented (T-204):
 
-- `currency` comes from the profile's base currency and `source` is always `manual`; neither is accepted in the body. `receipt_id` is not in responses yet (receipts are Phase 2).
+- `currency` comes from the profile's base currency and `source` is always `manual`; neither is accepted in the body. `receipt_id` is the receipt this transaction was confirmed from (`POST /receipts/{id}/confirm`), otherwise `null`; it is read from `receipts.transaction_id`.
 - An expense needs a category of kind expense; an income may have an income category and an income source. Choosing a deleted or archived category, or a deleted income source, is rejected (`422`, error on the field); a transaction whose category was archived later can still be edited. Another user's category or source is treated as unknown.
 - `Idempotency-Key` (optional, 8–64 letters, digits, `-` or `_`): a retry with the same key and the same body returns the original transaction (`201`, same body); the same key with a different body, or for a deleted transaction, returns `409 idempotency_key_reused`. Keys are per user. Simultaneous retries are settled by the unique index, so only one transaction is ever created.
 - `GET /api/v1/transactions/{id}` returns one transaction; `PATCH` changes only the fields sent (`null` clears `category_id`, `income_source_id`, `merchant`, `note` or `payment_method`), and the result must still be valid as a whole; `DELETE` soft-deletes (`204`). Another user's ID returns `404`.
@@ -700,7 +700,7 @@ Built in T-508 (2026-12-08):
 - **Same file again:** `200` with the first receipt and `"duplicate": true`. No second receipt is created, so retrying an upload is safe without an `Idempotency-Key`.
 - **Errors:** `413 file_too_large` (over 10 MB; any request body over the limits in SECURITY.md §8 gets the same answer); `422` with `field: file` and code `unsupported_file_type`, `invalid_image` (cannot be decoded) or `image_too_large` (over 40 megapixels); `422 validation_error` for a missing file or an unknown `kind`.
 - **Not returned:** the owner, the storage path, the file hash and the raw OCR text.
-- A new receipt stays `pending` until OCR is added (T-509).
+- **Reading (T-509, 2026-12-08):** right after the `202`, the server reads the image with Tesseract (D-09) in the background: `pending` → `processing` → `processed`, or `failed` with a `failure_reason` for the user. Tesseract takes about a second. Poll `GET /receipts/{id}` until the status is `processed` or `failed`. `POST /receipts/{id}/reprocess` reads it again (`202`, back to `pending`).
 
 ```http
 GET /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa
@@ -709,27 +709,72 @@ GET /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa
 ```json
 {
   "id": "0193a1f0-6666-7abc-8def-0011223344aa",
+  "kind": "receipt",
   "status": "processed",
+  "content_type": "image/jpeg",
+  "file_size_bytes": 284311,
   "extracted": {
-    "merchant": "Fresh Mart",
+    "merchant": "FRESH MART SUPERMARKET",
     "date": "2026-11-29",
-    "total": "450.00",
-    "tax": "21.43",
+    "total": "566.00",
+    "tax": "25.72",
     "currency": "INR",
-    "items": [ { "name": "Milk 1L", "quantity": "2", "amount": "120.00" } ],
-    "confidence": { "merchant": 0.93, "date": 0.97, "total": 0.99 }
+    "confidence": { "merchant": 0.6, "date": 0.85, "total": 0.9 },
+    "warnings": [],
+    "ocr_confidence": 0.947
   },
-  "suggested_category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70",
-  "transaction_id": null
+  "failure_reason": null,
+  "transaction_id": null,
+  "created_at": "2026-12-08T09:12:44Z",
+  "processed_at": "2026-12-08T09:12:45Z"
 }
 ```
 
-```http
-POST /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa/confirm
-{ "type": "expense", "amount": "450.00", "occurred_on": "2026-11-29", "category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "merchant": "Fresh Mart" }
+A UPI payment screenshot (`kind: "upi_screenshot"`, sent as such or recognised from its text) has these fields in `extracted` instead:
+
+```json
+{
+  "payee_name": "FRESH MART",
+  "amount": "450.00",
+  "date": "2026-12-05",
+  "paid_at": "2026-12-05T19:42",
+  "upi_reference": "534912345678",
+  "payment_app": "gpay",
+  "payment_status": "success",
+  "currency": "INR",
+  "confidence": { "payee_name": 0.7, "amount": 0.8, "date": 0.9 },
+  "warnings": [],
+  "ocr_confidence": 0.922
+}
 ```
 
-`201` with the created transaction (same shape as 3.6, `source: "receipt"`, `receipt_id` set).
+- **Every value is a suggestion:** it may be `null` when it could not be read. The app shows it in the quick-add form for the user to check. `confidence` is per field, from 0 to 1.
+- **Receipt fields:**
+  - `total` prefers "Grand Total" and "Net Amount" over a plain "Total", and never takes a sub total or a quantity.
+  - `tax` is the "Total Tax", or CGST + SGST (+ IGST). It is `null` when CGST and SGST differ, because one of them was misread.
+  - Line items are not read yet.
+- **UPI fields:**
+  - `payment_app` is `gpay`, `phonepe`, `paytm`, `bhim` or `null`.
+  - `payment_status` is `success`, `failed`, `pending` or `unknown`.
+  - `paid_at` is the local date and time shown on the screen.
+  - `payee_name` is the "Banking name:" when the screen shows one (GPay's "Paid to" screen), otherwise the name after "To" or "Paid to", without OCR noise such as a trailing `$`.
+  - A screenshot counts as UPI when it has a UPI marker (UPI, UTR, UPI Ref) with an app name or a payment word, or GPay's "Paid to" followed by "Banking name:" (a cropped screen may show no UTR).
+  - Tesseract reads ₹ as `¥`: next to UPI wording, a `¥` before an amount is taken as a rupee sign.
+- **`warnings`:**
+  - `payment_failed` or `payment_pending`: show it, and do not pre-fill it as an expense.
+  - `duplicate_upi_reference`: another receipt has the same UTR. `duplicate_of` names it; the user decides.
+  - `no_text_found`.
+- **Privacy:** UPI IDs, email addresses and phone numbers are masked in the stored OCR text, which is never returned. That includes numbers GPay shows only in part (`+91 •••••1234`, which OCR reads as `+91 cocee *1234`); they become `+91 ****[PHONE]`. A UPI ID is never a field.
+- **Not built yet:** `suggested_category_id`.
+
+```http
+POST /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa/confirm
+{ "type": "expense", "amount": "566.00", "occurred_on": "2026-11-29", "category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "merchant": "Fresh Mart", "payment_method": "upi" }
+```
+
+The body is the same as `POST /transactions` (3.6), with the values the user reviewed. The answer is `201` with the created transaction: `source: "receipt"`, `receipt_id` set, and a `Location` header. The receipt becomes `confirmed` and is linked in the same commit. Confirming works in any state except `confirmed`, so the user can also type the details while the image is still being read. Further answers:
+- `409 receipt_already_confirmed` the second time, and for `reprocess` after confirming.
+- `422` as for `POST /transactions` (for example an expense without a category). The receipt then stays unconfirmed.
 
 ### 3.13 Ask the AI assistant (Phase 2)
 

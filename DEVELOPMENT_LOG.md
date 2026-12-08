@@ -623,3 +623,40 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Database:** migration `0010` applied to the local development database (`alembic current`: `0010 (head)`); the test suite also checks that it can be reversed and reapplied.
 - **Verification:** `pytest` 723 passed (53 new: images, storage, body limits, the receipts API, purges, the export, isolation for the three receipt routes); `ruff` and `mypy --strict` (129 files) clean.
 - **Next (T-509, T-519):** the `OcrProvider` interface with Tesseract, the receipt and UPI parsers, processing after upload, and `POST /receipts/{id}/confirm`. Tesseract is not installed on this computer yet.
+
+## 2026-12-08 – M5A: reading receipts and UPI screenshots with Tesseract (T-509, T-519, T-521 server)
+
+- **Commits before this work:** T-508 as `b184911` (backend) and `a3ea6e0` (docs, with the finished backlog update that an API connection error had interrupted; nothing had been half-written).
+- **Tesseract:** the owner installed v5.4.0 (English) at `C:\Program Files\Tesseract-OCR`. `TESSERACT_CMD` was added to the **repository-root** `.env` (git-ignored), because `backend/.env` is not read by the settings. Forward slashes are used: inside double quotes the `.env` loader turns `\t` (in `\tesseract.exe`) into a tab. `.env.example` documents `OCR_PROVIDER`, `TESSERACT_CMD` and `TESSERACT_LANGUAGES`.
+- **Reading (T-509):**
+  - **OCR adapter:** `app/integrations/ocr.py` has the `OcrProvider` interface and the Tesseract adapter. It works on a grayscale, contrast-stretched PNG of the cleaned image, enlarged to at least 1200 px. It runs with `--psm 4` and TSV output (lines and mean word confidence), without a shell, with a 60 s limit. `OCR_PROVIDER=none` switches scanning off.
+  - **Background reading:** after `202`, a FastAPI background task reads the image (`pending` → `processing` → `processed`/`failed`). A dependency, `get_task_session_factory`, gives it its own database session, which tests replace with their rolled-back one. An unexpected error marks the receipt `failed` instead of leaving it `processing`.
+  - **Confirming:** `POST /receipts/{id}/reprocess` reads the image again. `POST /receipts/{id}/confirm` creates the transaction with `source = "receipt"` through the new `transaction_service.add_transaction` (same validation, no commit) and links the receipt in one commit, with the receipt row locked. A late background read never undoes a confirmation.
+- **Parsing (`app/services/receipt_parsing.py`):**
+  - **Receipts:** merchant, day-first dates, total (Grand Total / Net Amount before a plain Total; never a sub total or quantity), and tax (Total Tax, or CGST + SGST; none when CGST and SGST differ, because one was misread). Amounts never come from dates, times, percentages, GSTINs or units such as `450ml`.
+  - **UPI screenshots (T-519):** app (GPay, PhonePe, Paytm, BHIM), payee, amount, date and time, UTR and status. Failed or pending payments get a warning. A second screenshot with the same UTR gets `duplicate_upi_reference`.
+  - **Masking:** UPI IDs, emails and Indian mobile numbers are masked before `ocr_raw_text` is stored.
+  - **`receipt_id` (T-521 server part):** transaction responses now include it, read from `receipts.transaction_id`.
+- **Real Tesseract results (rendered images, Arial):**
+  - Clean receipt and GPay screen: every field right (confidence 0.95 and 0.92, about 0.3 s each).
+  - Tesseract drops the ₹ sign (`₹450` → `450`); the "line that is only an amount" rule covers it.
+  - A tilted, blurred, faded JPEG showed three OCR slips, which are now handled: `29/1 1/2026` (split digits are joined), `CGST 42.86` for `12.86` (the tax is left out), and `Total Oty` for `Total Qty`.
+  - `tests/test_ocr_tesseract.py` runs these through the real program and skips when Tesseract or a font is missing.
+  - **Real GPay screenshots:** the owner ran `python -m tools.scan_receipt var\samples` (from `backend/`) on 3 of their own screenshots and reported three problems:
+    - **Cropped "Paid to" screen read as a receipt:** it has no UPI marker or UTR, so the merchant came out as "Paid to" and the currency as `null`. GPay's "Paid to" followed by "Banking name:" now counts as UPI, and the banking name (else the "Paid to" name, stripped of noise like a trailing `$` or a leading `@`) is the payee.
+    - **₹ read as `¥`:** next to UPI wording (Paid to, Banking name, UPI), a `¥` before an amount is now a rupee sign, so the currency is INR.
+    - **Partly hidden phone numbers stored:** GPay's `+91 •••••1234` was read as `+91 cocee *1234` and slipped past the phone mask. Such numbers are now masked as `+91 ****[PHONE]`, after full numbers.
+    - **After the fixes:** all 3 are `upi_screenshot` with the right payee, amount, date and time. The two full screens also have the right UTR and `gpay`. No phone fragment is left in the masked text.
+    - **Tests:** they use invented names. The real images stay in the git-ignored `backend/var/samples/`.
+    - **Still stored, not masked:** the masked text still holds the owner's own name ("From: …") and the last four digits of their bank account, as GPay shows them. Masking account digits could be a later step.
+    - **Still to test:** a real paper receipt.
+- **Live check on the real server** (Uvicorn on port 8765, development database, account `e2e-m1@example.test`, a rendered receipt):
+  - Upload `202`; the background read reached `processed` with merchant, date, total and tax right; confirm `201` with `source: receipt` and the matching `receipt_id`.
+  - The test transaction and receipt were deleted, and the image file was removed.
+  - The server log has only IDs: no email, merchant, amount or UPI ID.
+- **Container:** `backend/Dockerfile` installs `tesseract-ocr` and `tesseract-ocr-eng` from Debian. Not built yet (no Docker here); docs/DEPLOYMENT.md §7 lists the checks.
+- **Verification:**
+  - `pytest` 788 passed, none skipped (65 new; the real-Tesseract tests ran).
+  - `ruff` (check and format) and `mypy --strict` (138 files, now including `tools/`) clean.
+  - The isolation suite covers `reprocess`, and `confirm` with another user's category or income source.
+  - After the real-screenshot fixes: `pytest` 799 passed (11 more); `ruff` and `mypy --strict` clean.

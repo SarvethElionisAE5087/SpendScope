@@ -206,7 +206,7 @@ These are required before anyone outside the team signs up:
 Before deploying receipt scanning (M5A), because a container's own disk is lost on every restart and scale to zero:
 - [ ] Mount an Azure Files share into `spendscope-api` **and** `spendscope-purge` (the purge deletes images too), and set `FILE_STORE_DIR` to the mount path in both. Locally the images are in `backend/var/files` (git-ignored).
 - [ ] If the share keeps deleted files (soft delete) or snapshots, keep them at most 35 days, as Privacy Notice §6 promises for backups.
-- [ ] The image includes Tesseract (added with T-509); check that 0.5 GiB of memory is enough for OCR on a real receipt, otherwise give the API 1 GiB.
+- [ ] The image installs Tesseract from Debian (`backend/Dockerfile`, added with T-509; not yet built, because Docker is not installed on the development PC). After the first `az acr build`, check that a receipt upload reaches `processed`. Check that 0.5 GiB of memory is enough for OCR on a real receipt, otherwise give the API 1 GiB. Leave `TESSERACT_CMD` unset: `tesseract` is on the image's PATH.
 
 ## 8. Paid production path: DigitalOcean Bangalore (BLR1)
 
