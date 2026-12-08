@@ -29,14 +29,26 @@ def _jwt_secret() -> str:
     return get_settings().jwt_secret.get_secret_value()
 
 
-def _client_ip(request: Request) -> str:
-    """The address of the connecting client.
+def client_ip(request: Request, trusted_proxy_hops: int) -> str:
+    """The address of the client, for the rate limits.
 
-    Behind a reverse proxy, start Uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy
-    address>` so this is the real client rather than the proxy. Never read X-Forwarded-For
-    directly: any client can set it to dodge the limits.
+    With no proxy (0 hops) it is the connecting address. Behind N trusted proxies it is the
+    N-th address from the right of X-Forwarded-For: the one our own proxy appended. Entries
+    further left come from the client and could be forged to dodge the limits, so they are
+    never used (T-404).
     """
-    return request.client.host if request.client else "unknown"
+    direct = request.client.host if request.client else "unknown"
+    if trusted_proxy_hops == 0:
+        return direct
+    forwarded = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",")]
+    forwarded = [part for part in forwarded if part]
+    if len(forwarded) < trusted_proxy_hops:
+        return direct
+    return forwarded[-trusted_proxy_hops]
+
+
+def _client_ip(request: Request) -> str:
+    return client_ip(request, get_settings().trusted_proxy_hops)
 
 
 def _token_pair(tokens: IssuedTokens) -> TokenPair:

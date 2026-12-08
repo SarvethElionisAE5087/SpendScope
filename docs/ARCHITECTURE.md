@@ -335,7 +335,7 @@ No OCR provider is selected yet (D-09, deferred). The code depends only on the `
 |---|---|
 | Local development | Uvicorn on Windows, local PostgreSQL (or Docker later), `ConsoleEmailSender`, fake LLM/OCR providers. |
 | Testing | Pytest against a dedicated PostgreSQL test database, run in GitHub Actions later. |
-| Production (later) | One container or VM running the API process and the job process behind HTTPS (reverse proxy or a PaaS), managed PostgreSQL with daily backups, object storage for receipts and reports. |
+| Production (D-12, docs/DEPLOYMENT.md) | Azure Central India. One Container App runs the API (`backend/Dockerfile`, one replica, HTTPS ingress); Container Apps jobs run the migrations (manual) and the nightly purge (scheduled). Azure Database for PostgreSQL Flexible Server 18 keeps 35-day backups; Log Analytics keeps logs 90 days. Object storage for receipts and reports comes with M6/M7. DigitalOcean BLR1 is the paid path. |
 
 ## 13. Decisions requiring approval
 
