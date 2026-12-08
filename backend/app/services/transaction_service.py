@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.models import Category, IncomeSource, Transaction, User
-from app.repositories import category_repository, income_source_repository
+from app.repositories import category_repository, income_source_repository, receipt_repository
 from app.repositories import transaction_repository as repo
 from app.repositories.transaction_repository import Position, TransactionFilters
 from app.schemas.transactions import (
@@ -123,13 +123,15 @@ def _validate(
 def to_read(
     db: Session, user_id: uuid.UUID, transactions: list[Transaction]
 ) -> list[TransactionRead]:
-    """Responses with each transaction's category and income source, two queries in all."""
+    """Responses with each transaction's category, income source and receipt: three queries."""
     categories = repo.categories_by_id(
         db, user_id, [t.category_id for t in transactions if t.category_id is not None]
     )
     sources = repo.income_sources_by_id(
         db, user_id, [t.income_source_id for t in transactions if t.income_source_id is not None]
     )
+    # The link is stored once, on the receipt (docs/DATABASE.md §4.12).
+    receipts = receipt_repository.ids_by_transaction(db, user_id, [t.id for t in transactions])
 
     def category(t: Transaction) -> CategorySummary | None:
         found = categories.get(t.category_id) if t.category_id else None
@@ -157,6 +159,7 @@ def to_read(
             payment_method=t.payment_method,
             source=t.source,
             recurring_rule_id=t.recurring_rule_id,
+            receipt_id=receipts.get(t.id),
             created_at=t.created_at,
             updated_at=t.updated_at,
         )
@@ -188,13 +191,16 @@ def _replay(db: Session, user: User, key: str, fields: Mapping[str, object]) -> 
     return existing
 
 
-def create_transaction(
-    db: Session, user: User, fields: Mapping[str, object], *, idempotency_key: str | None
+def add_transaction(
+    db: Session,
+    user: User,
+    fields: Mapping[str, object],
+    *,
+    source: str = "manual",
+    idempotency_key: str | None = None,
 ) -> Transaction:
-    """Create a transaction, or return the original one if the request is a retry."""
-    if idempotency_key is not None and repo.get_by_idempotency_key(db, user.id, idempotency_key):
-        return _replay(db, user, idempotency_key, fields)
-
+    """Validate and add a new transaction without committing, so a caller can change other
+    rows in the same commit (confirming a receipt links it, T-509)."""
     values = _Values(
         type=str(fields["type"]),
         occurred_on=fields["occurred_on"],  # type: ignore[arg-type]
@@ -207,13 +213,24 @@ def create_transaction(
     transaction = Transaction(
         user_id=user.id,
         currency=currency,
-        source="manual",
+        source=source,
         idempotency_key=idempotency_key,
         **{name: fields.get(name) for name in EDITABLE_FIELDS},
     )
     db.add(transaction)
+    db.flush()
+    return transaction
+
+
+def create_transaction(
+    db: Session, user: User, fields: Mapping[str, object], *, idempotency_key: str | None
+) -> Transaction:
+    """Create a transaction, or return the original one if the request is a retry."""
+    if idempotency_key is not None and repo.get_by_idempotency_key(db, user.id, idempotency_key):
+        return _replay(db, user, idempotency_key, fields)
+
     try:
-        db.flush()
+        transaction = add_transaction(db, user, fields, idempotency_key=idempotency_key)
     except IntegrityError as exc:
         # Two retries arrived together and the other one won: answer like a retry.
         db.rollback()

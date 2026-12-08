@@ -2,6 +2,7 @@
 except the purge, which runs for everyone."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import delete, select
@@ -32,6 +33,46 @@ def list_for_user(db: Session, user_id: uuid.UUID, limit: int) -> list[Receipt]:
             .limit(limit)
         )
     )
+
+
+def ids_by_transaction(
+    db: Session, user_id: uuid.UUID, transaction_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, uuid.UUID]:
+    """Transaction ID -> ID of its receipt, for the transactions that have one."""
+    if not transaction_ids:
+        return {}
+    rows = db.execute(
+        select(Receipt.transaction_id, Receipt.id).where(
+            Receipt.user_id == user_id, Receipt.transaction_id.in_(transaction_ids)
+        )
+    )
+    return {transaction_id: receipt_id for transaction_id, receipt_id in rows if transaction_id}
+
+
+def other_with_upi_reference(
+    db: Session, user_id: uuid.UUID, upi_reference: str, receipt_id: uuid.UUID
+) -> uuid.UUID | None:
+    """Another of the user's receipts for the same UPI payment (same UTR), if any."""
+    return db.scalars(
+        select(Receipt.id)
+        .where(
+            Receipt.user_id == user_id,
+            Receipt.upi_reference == upi_reference,
+            Receipt.id != receipt_id,
+        )
+        .order_by(Receipt.created_at)
+        .limit(1)
+    ).one_or_none()
+
+
+def get_for_update(db: Session, user_id: uuid.UUID, receipt_id: uuid.UUID) -> Receipt | None:
+    """Like get, and locks the row until the transaction ends, so a receipt cannot be
+    confirmed twice at the same moment."""
+    return db.scalars(
+        select(Receipt)
+        .where(Receipt.user_id == user_id, Receipt.id == receipt_id)
+        .with_for_update()
+    ).one_or_none()
 
 
 def delete_for_transactions_deleted_before(db: Session, deleted_before: datetime) -> list[str]:

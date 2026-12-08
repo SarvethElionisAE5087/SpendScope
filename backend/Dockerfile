@@ -14,6 +14,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv/spendscope
 
+# Tesseract reads receipt images on this server (D-09); English only for now. On PATH, so
+# the default TESSERACT_CMD=tesseract finds it.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+
 # Dependencies first, so code changes reuse this layer.
 COPY requirements.txt .
 RUN pip install --requirement requirements.txt

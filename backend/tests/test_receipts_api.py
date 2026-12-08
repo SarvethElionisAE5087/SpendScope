@@ -4,7 +4,6 @@ import io
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,41 +17,10 @@ from app.models import Receipt, Transaction, User
 from app.services.account_service import purge_deleted_accounts
 from app.services.retention_service import purge_deleted_items
 from app.utils.images import MAX_IMAGE_BYTES
-from tests.auth_support import bearer, sign_in
 from tests.image_support import jpeg_bytes, png_bytes
+from tests.receipt_support import URL, Uploader
 
 pytestmark = pytest.mark.integration
-
-URL = "/api/v1/receipts"
-
-
-class Uploader:
-    def __init__(self, client: TestClient, user: User) -> None:
-        self.client = client
-        self.user = user
-        self.headers = bearer(sign_in(client, user)["access_token"])
-
-    def upload(self, data: bytes, name: str = "receipt.jpg", **form: str) -> Any:
-        return self.client.post(
-            URL,
-            headers=self.headers,
-            files={"file": (name, data, "image/jpeg")},
-            data=form,
-        )
-
-    def receipt(self, data: bytes | None = None, **form: str) -> dict[str, Any]:
-        response = self.upload(data or jpeg_bytes(gps=True), **form)
-        assert response.status_code == 202, response.text
-        result: dict[str, Any] = response.json()
-        return result
-
-    def get(self, path: str = "") -> Any:
-        return self.client.get(f"{URL}{path}", headers=self.headers)
-
-
-@pytest.fixture
-def uploader(client: TestClient, user_factory: Callable[..., User]) -> Uploader:
-    return Uploader(client, user_factory())
 
 
 def stored_files(store: LocalFileStore) -> list[str]:

@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     # Where uploaded receipt images are kept (T-508). Never inside a folder a web server
     # publishes; images are served only through authenticated endpoints.
     file_store_dir: Path = DEFAULT_FILE_STORE_DIR
+    # Reading receipts (D-09): Tesseract on this server, or "none" to switch scanning off
+    # (receipts are then stored and marked failed, and the user types the details).
+    ocr_provider: Literal["tesseract", "none"] = "tesseract"
+    # The program to run: on PATH, or a full path such as
+    # C:/Program Files/Tesseract-OCR/tesseract.exe on Windows.
+    tesseract_cmd: str = "tesseract"
+    # Tesseract language packs, joined with "+", for example "eng+hin".
+    tesseract_languages: str = Field(default="eng", pattern=r"^[a-z_]{3,10}(\+[a-z_]{3,10})*$")
 
     @field_validator("database_url", "test_database_url")
     @classmethod

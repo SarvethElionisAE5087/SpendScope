@@ -177,6 +177,11 @@ PATH_CASES: dict[tuple[str, str], tuple[str, dict[str, Any] | None]] = {
     ("GET", f"{API}/receipts/{{receipt_id}}"): ("receipt_id", None),
     ("GET", f"{API}/receipts/{{receipt_id}}/image"): ("receipt_id", None),
     ("DELETE", f"{API}/receipts/{{receipt_id}}"): ("receipt_id", None),
+    ("POST", f"{API}/receipts/{{receipt_id}}/reprocess"): ("receipt_id", None),
+    ("POST", f"{API}/receipts/{{receipt_id}}/confirm"): (
+        "receipt_id",
+        {"type": "income", "amount": "1.00", "occurred_on": "2026-12-01"},
+    ),
 }
 
 
@@ -250,6 +255,26 @@ BODY_CASES: dict[tuple[str, str, str], tuple[str, BodyCase]] = {
     ("PATCH", f"{API}/transactions/{{transaction_id}}", "income_source_id"): (
         "source_id",
         lambda ravi, ref: (f"{API}/transactions/{ravi.income_id}", {"income_source_id": ref}),
+    ),
+    # Confirming Ravi's own receipt with Asha's category or income source.
+    ("POST", f"{API}/receipts/{{receipt_id}}/confirm", "category_id"): (
+        "category_id",
+        lambda ravi, ref: (
+            f"{API}/receipts/{ravi.receipt_id}/confirm",
+            {"type": "expense", "amount": "1.00", "occurred_on": "2026-12-01", "category_id": ref},
+        ),
+    ),
+    ("POST", f"{API}/receipts/{{receipt_id}}/confirm", "income_source_id"): (
+        "source_id",
+        lambda ravi, ref: (
+            f"{API}/receipts/{ravi.receipt_id}/confirm",
+            {
+                "type": "income",
+                "amount": "1.00",
+                "occurred_on": "2026-12-01",
+                "income_source_id": ref,
+            },
+        ),
     ),
 }
 
