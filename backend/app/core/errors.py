@@ -84,6 +84,12 @@ class ValidationFailedError(AppError):
     title = "Validation failed"
 
 
+class PayloadTooLargeError(AppError):
+    status_code = 413
+    code = "file_too_large"
+    title = "Payload too large"
+
+
 class ServiceUnavailableError(AppError):
     status_code = 503
     code = "service_unavailable"

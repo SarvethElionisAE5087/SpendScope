@@ -6,6 +6,7 @@ runs inside a transaction that is rolled back afterwards, even if the code under
 """
 
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,6 +17,8 @@ from sqlalchemy.orm import Session
 from alembic import command
 from app.core.database import create_db_engine, get_db
 from app.core.rate_limit import auth_rate_limits
+from app.integrations import storage
+from app.integrations.storage import LocalFileStore
 from app.main import app
 from app.models import User
 from tests.factories import make_user
@@ -28,6 +31,14 @@ def _reset_rate_limits() -> Iterator[None]:
     auth_rate_limits.reset()
     yield
     auth_rate_limits.reset()
+
+
+@pytest.fixture(autouse=True)
+def file_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> LocalFileStore:
+    """Receipt images go to a folder of the test's own, never to backend/var/files."""
+    store = LocalFileStore(tmp_path / "files")
+    monkeypatch.setattr(storage, "get_file_store", lambda: store)
+    return store
 
 
 @pytest.fixture(scope="session")

@@ -5,7 +5,9 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.repositories import retention_repository
+from app.integrations.storage import FileStore
+from app.repositories import receipt_repository, retention_repository
+from app.services import receipt_service
 
 logger = logging.getLogger(__name__)
 
@@ -14,9 +16,14 @@ logger = logging.getLogger(__name__)
 DELETED_ITEM_RETENTION = timedelta(days=30)
 
 
-def purge_deleted_items(db: Session, now: datetime | None = None) -> dict[str, int]:
+def purge_deleted_items(
+    db: Session, now: datetime | None = None, store: FileStore | None = None
+) -> dict[str, int]:
     cutoff = (now or datetime.now(UTC)) - DELETED_ITEM_RETENTION
-    removed = retention_repository.purge(db, cutoff)
+    # An erased transaction takes its receipt and image with it.
+    receipt_keys = receipt_repository.delete_for_transactions_deleted_before(db, cutoff)
+    removed = {"receipts": len(receipt_keys), **retention_repository.purge(db, cutoff)}
     db.commit()
+    receipt_service.delete_files(receipt_keys, store)
     logger.info("Deleted items purged", extra={"removed": removed})
     return removed

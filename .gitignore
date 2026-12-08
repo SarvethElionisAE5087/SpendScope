@@ -24,6 +24,8 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+# Local receipt images and other files the backend stores (FILE_STORE_DIR)
+backend/var/
 .venv/
 venv/
 env/

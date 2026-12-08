@@ -14,6 +14,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> repository root, where .env and .env.example live.
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+# backend/var/files: receipt images in development (git-ignored).
+DEFAULT_FILE_STORE_DIR = Path(__file__).resolve().parents[2] / "var" / "files"
 
 # The .env.example placeholder, which must be rejected outside development. Not a real secret.
 PLACEHOLDER_JWT_SECRET = "replace_with_a_long_random_secret"  # noqa: S105
@@ -43,6 +45,9 @@ class Settings(BaseSettings):
     # X-Forwarded-For (T-404). 0: clients connect directly. 1: one proxy, such as
     # Azure Container Apps ingress; the client is the last address it appended.
     trusted_proxy_hops: int = Field(default=0, ge=0, le=3)
+    # Where uploaded receipt images are kept (T-508). Never inside a folder a web server
+    # publishes; images are served only through authenticated endpoints.
+    file_store_dir: Path = DEFAULT_FILE_STORE_DIR
 
     @field_validator("database_url", "test_database_url")
     @classmethod

@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from app.main import app
 from app.models import User
 from tests.auth_support import bearer, sign_in
+from tests.image_support import png_bytes
 
 pytestmark = pytest.mark.integration
 
@@ -68,6 +69,9 @@ class Person:
         )
         assert response.status_code == 201, response.text
         self.contribution_id = str(response.json()["id"])
+        response = self.request("POST", f"{API}/receipts", files={"file": ("r.png", png_bytes())})
+        assert response.status_code == 202, response.text
+        self.receipt_id = str(response.json()["id"])
 
     def _create(self, url: str, **body: Any) -> str:
         response = self.client.post(url, headers=self.headers, json=body)
@@ -90,6 +94,7 @@ class Person:
             f"{API}/goals/{self.goal_id}/contributions",
             f"{API}/analytics/dashboard?month=2026-12",
             f"{API}/reports/monthly/2026-12",
+            f"{API}/receipts",
         ]
         return {url: self.request("GET", url).json() for url in urls}
 
@@ -169,6 +174,9 @@ PATH_CASES: dict[tuple[str, str], tuple[str, dict[str, Any] | None]] = {
         "contribution_id",
         None,
     ),
+    ("GET", f"{API}/receipts/{{receipt_id}}"): ("receipt_id", None),
+    ("GET", f"{API}/receipts/{{receipt_id}}/image"): ("receipt_id", None),
+    ("DELETE", f"{API}/receipts/{{receipt_id}}"): ("receipt_id", None),
 }
 
 
@@ -312,6 +320,7 @@ def test_lists_show_only_the_users_own_data(people: tuple[Person, Person]) -> No
         asha.source_id,
         asha.transaction_id,
         asha.income_id,
+        asha.receipt_id,
     }
 
     seen = set()
@@ -319,11 +328,12 @@ def test_lists_show_only_the_users_own_data(people: tuple[Person, Person]) -> No
         f"{API}/categories?include_archived=true",
         f"{API}/income-sources",
         f"{API}/transactions",
+        f"{API}/receipts",
     ):
         seen |= {item["id"] for item in ravi.request("GET", url).json()["items"]}
 
     assert seen.isdisjoint(asha_ids)
-    assert len(seen) == 6  # Ravi's own six rows
+    assert len(seen) == 7  # Ravi's own seven rows
     assert (
         ravi.request("GET", f"{API}/users/me").json()["display_name"]
         != asha.snapshot()[f"{API}/users/me"]["display_name"]
