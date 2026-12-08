@@ -306,3 +306,52 @@ def test_partly_hidden_gpay_phone_numbers_are_masked(shown: str) -> None:
 
 def test_a_full_number_is_masked_whole_not_as_a_partial_one() -> None:
     assert mask_personal_details("call +91 98765 43210 now") == "call [phone] now"
+
+
+# What GPay's full receipt shows below the payment (names and digits invented).
+GPAY_FOOTER = """\
+(2) State Bank 4321
+@ Payment started
+To: Mr Arjun Mehta
+From: ASHA K (State Bank)
++***[UPI ID] on Google Pay
+Debited from XXXXXXXX9876
+A/c no. ••••5555
+"""
+
+
+def test_bank_account_digits_and_the_payer_line_are_masked() -> None:
+    masked = mask_personal_details(GPAY_FOOTER)
+
+    assert "State Bank XXXX[ACCOUNT]" in masked
+    assert "Debited from XXXX[ACCOUNT]" in masked
+    assert "A/c no. XXXX[ACCOUNT]" in masked
+    assert "From: [PAYER]" in masked
+    assert "ASHA" not in masked
+    for digits in ("4321", "9876", "5555"):
+        assert digits not in masked
+    # The payee line stays: it is the merchant the user paid.
+    assert "To: Mr Arjun Mehta" in masked
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        "Bank charges 2500.00",  # an amount, not account digits
+        "State Bank of India",
+        "From: 12/11/2026 To: 15/11/2026",  # a hotel stay keeps its dates
+        "AC Room 1234",  # air conditioning, not an a/c number
+        "Grand Total Rs. 566.00",
+        "UPI transaction ID 534912345678",
+    ],
+)
+def test_ordinary_receipt_text_is_not_masked_as_an_account(kept: str) -> None:
+    assert mask_personal_details(kept) == kept
+
+
+def test_masking_keeps_upi_parsing_working() -> None:
+    fields = parse_upi_screenshot(mask_personal_details(GPAY + GPAY_FOOTER), TODAY)
+
+    assert fields["payee_name"] == "FRESH MART"
+    assert fields["amount"] == "450.00"
+    assert fields["upi_reference"] == "534912345678"

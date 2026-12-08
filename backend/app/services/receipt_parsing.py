@@ -27,17 +27,39 @@ _PHONE = re.compile(r"(?<![\d])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?![\d])")
 # A number GPay shows only in part, "+91 •••••1234": OCR reads the dots as letters or
 # digits ("+91 cocee *1234"), which the full-number pattern above does not recognise.
 _PARTIAL_PHONE = re.compile(r"\+91\s*[a-zA-Z0-9•*]{3,8}\s*\*?\d{4}(?!\d)")
+# The last four digits of a bank account, as payment screens show them:
+# "XXXXXXXX4321" or "••••4321" (hidden digits read as X, *, • or letters by OCR),
+# "State Bank 4321" (bank name, then the account's last four), "A/c no. 4321".
+_HIDDEN_ACCOUNT = re.compile(r"(?<![A-Za-z0-9])(?:[Xx*•]{2,})\s?\d{4}(?![\d.,])")
+_BANK_THEN_DIGITS = re.compile(r"(\bbank\b)[\s:,-]*\d{4}(?![\d.,])", re.IGNORECASE)
+_ACCOUNT_LABEL = re.compile(
+    r"(\ba/c\b\.?(?:\s*no\.?)?|\baccount(?:\s*no\.?)?)[\s:#-]*[Xx*•]*\d{4}(?![\d.,])",
+    re.IGNORECASE,
+)
+# GPay's payer line, "From: <your name> (<your bank>)": the person paying, not the payee.
+# Only when a name follows, so "From: 12/11/2026" on a hotel bill keeps its date.
+_PAYER_LINE = re.compile(r"^(\W*from\s*:)\s*(?=[^\W\d_]).*$", re.IGNORECASE | re.MULTILINE)
 UPI_ID_MASK = "[UPI ID]"
 PHONE_MASK = "[phone]"
 PARTIAL_PHONE_MASK = "+91 ****[PHONE]"
+ACCOUNT_MASK = "XXXX[ACCOUNT]"
+PAYER_MASK = "[PAYER]"
 
 
 def mask_personal_details(text: str) -> str:
-    """UPI IDs and emails, then full phone numbers, then partly hidden ones (in that order,
-    so a full number is never cut into a partial match)."""
+    """Mask what identifies people or accounts before any OCR text is stored.
+
+    Order matters: UPI IDs and emails first, then full phone numbers, then partly hidden
+    ones (so a full number is never cut into a partial match), then account digits, and
+    last the payer line.
+    """
     text = _UPI_ID.sub(UPI_ID_MASK, text)
     text = _PHONE.sub(PHONE_MASK, text)
-    return _PARTIAL_PHONE.sub(PARTIAL_PHONE_MASK, text)
+    text = _PARTIAL_PHONE.sub(PARTIAL_PHONE_MASK, text)
+    text = _HIDDEN_ACCOUNT.sub(ACCOUNT_MASK, text)
+    text = _BANK_THEN_DIGITS.sub(rf"\1 {ACCOUNT_MASK}", text)
+    text = _ACCOUNT_LABEL.sub(rf"\1 {ACCOUNT_MASK}", text)
+    return _PAYER_LINE.sub(rf"\1 {PAYER_MASK}", text)
 
 
 # --- amounts -----------------------------------------------------------------------------
