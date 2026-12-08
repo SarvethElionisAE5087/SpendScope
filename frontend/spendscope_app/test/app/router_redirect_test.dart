@@ -5,13 +5,15 @@ import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/features/auth/data/account_user.dart';
 import 'package:spendscope_app/features/auth/presentation/session_controller.dart';
 
-AccountUser user({required bool onboarded}) => AccountUser(
-  id: 'id',
-  email: 'asha@example.test',
-  displayName: 'Asha',
-  emailVerified: false,
-  onboardingCompleted: onboarded,
-);
+AccountUser user({required bool onboarded, bool termsAccepted = true}) =>
+    AccountUser(
+      id: 'id',
+      email: 'asha@example.test',
+      displayName: 'Asha',
+      emailVerified: false,
+      onboardingCompleted: onboarded,
+      acceptedCurrentTerms: termsAccepted,
+    );
 
 void main() {
   const allLocations = [
@@ -30,6 +32,8 @@ void main() {
     AppRoutes.budgets,
     AppRoutes.goals,
     AppRoutes.more,
+    AppRoutes.termsUpdate,
+    AppRoutes.deleteAccount,
   ];
 
   /// Where the app ends up from [location].
@@ -89,4 +93,28 @@ void main() {
       );
     },
   );
+
+  test('without the current terms: only accepting them or deleting', () {
+    final session = SignedIn(user(onboarded: true, termsAccepted: false));
+    for (final location in allLocations) {
+      final allowed = {AppRoutes.termsUpdate, AppRoutes.deleteAccount};
+      expect(
+        destination(session, location),
+        allowed.contains(location) ? location : AppRoutes.termsUpdate,
+        reason: location,
+      );
+    }
+  });
+
+  test('the terms and privacy notice can be read in any state', () {
+    for (final session in [
+      const SignedOut(),
+      SignedIn(user(onboarded: false)),
+      SignedIn(user(onboarded: true, termsAccepted: false)),
+    ]) {
+      for (final location in [AppRoutes.terms, AppRoutes.privacy]) {
+        expect(destination(session, location), location);
+      }
+    }
+  });
 }

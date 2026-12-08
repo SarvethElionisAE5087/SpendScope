@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -205,3 +206,106 @@ def test_each_user_sees_only_their_own_figures(person_factory: Callable[[], Pers
     assert (board["income_total"], board["expense_total"]) == ("0.00", "0.00")
     assert board["by_category"] == board["recent_transactions"] == board["goals"] == []
     assert spending["items"] == []
+
+
+# --- GET /reports/monthly/{month} (T-304) ---
+
+
+def test_monthly_summary_compares_with_the_month_before(person: Person) -> None:
+    november(person)
+    person.spend("10000.00", "2026-10-05", person.food)
+    person.post("budgets", month="2026-11", category_id=person.food, amount="5000.00")
+    goal = person.post("goals", name="Emergency fund", target_amount="100000.00")
+    for amount, on in [
+        ("5000.00", "2026-11-15"),
+        ("-1000.00", "2026-11-20"),
+        ("300.00", "2026-12-01"),
+    ]:
+        person.post(f"goals/{goal}/contributions", amount=amount, contributed_on=on)
+
+    summary = person.get("reports/monthly/2026-11")
+
+    assert {
+        k: summary[k]
+        for k in [
+            "month",
+            "currency",
+            "income_total",
+            "expense_total",
+            "net",
+            "savings_rate_percent",
+            "transaction_count",
+            "average_daily_expense",
+            "previous_month",
+            "previous_income_total",
+            "previous_expense_total",
+            "expense_change_percent",
+            "saved_to_goals",
+        ]
+    } == {
+        "month": "2026-11",
+        "currency": "INR",
+        "income_total": "85000.00",
+        "expense_total": "19870.50",
+        "net": "65129.50",
+        "savings_rate_percent": "76.62",
+        "transaction_count": 4,
+        "average_daily_expense": "662.35",  # 19870.50 / 30 days
+        "previous_month": "2026-10",
+        "previous_income_total": "0.00",
+        "previous_expense_total": "10000.00",
+        "expense_change_percent": "98.71",
+        "saved_to_goals": "4000.00",  # 5000 - 1000; the December deposit is not counted
+    }
+    assert [(c["name"], c["amount"], c["previous_amount"]) for c in summary["by_category"]] == [
+        ("Housing/Rent", "15000.00", "0.00"),
+        ("Groceries", "4870.50", "10000.00"),  # Snacks rolled up (D-25)
+    ]
+    assert [(e["amount"], e["category_name"]) for e in summary["largest_expenses"]] == [
+        ("15000.00", "Housing/Rent"),
+        ("4000.00", "Groceries"),
+        ("870.50", "Snacks"),
+    ]
+    budget = summary["budgets"]["items"][0]
+    assert (budget["category"]["name"], budget["spent"], budget["status"]) == (
+        "Groceries",
+        "4870.50",
+        "warning",
+    )
+
+
+def test_an_empty_month_is_all_zero(person: Person) -> None:
+    summary = person.get("reports/monthly/2026-06")
+
+    assert summary["expense_total"] == summary["average_daily_expense"] == "0.00"
+    assert summary["savings_rate_percent"] is None
+    assert summary["expense_change_percent"] is None
+    assert summary["transaction_count"] == 0
+    assert summary["by_category"] == summary["largest_expenses"] == []
+
+
+def test_the_current_month_averages_over_the_days_so_far(person: Person) -> None:
+    today = datetime.now(UTC).astimezone(ZoneInfo("Asia/Kolkata")).date()
+    person.spend("100.00", today.isoformat(), person.food)
+
+    summary = person.get(f"reports/monthly/{today:%Y-%m}")
+
+    expected = (Decimal("100.00") / today.day).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    assert summary["average_daily_expense"] == str(expected)
+
+
+@pytest.mark.parametrize("month", ["2026-13", "2026-1", "1999-12", "latest"])
+def test_an_invalid_month_is_rejected(person: Person, month: str) -> None:
+    response = person.client.get(f"{API}/reports/monthly/{month}", headers=person.headers)
+
+    assert response.status_code == 422
+
+
+def test_the_summary_only_counts_the_users_own_data(person_factory: Callable[[], Person]) -> None:
+    asha, ravi = person_factory(), person_factory()
+    november(asha)
+
+    summary = ravi.get("reports/monthly/2026-11")
+
+    assert summary["expense_total"] == "0.00"
+    assert summary["transaction_count"] == 0

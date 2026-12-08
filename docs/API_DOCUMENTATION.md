@@ -6,7 +6,7 @@
 | Version | 0.3 (review decisions applied 2026-11-30; D-15 approved 2026-12-02; see [DECISIONS.md](DECISIONS.md)) |
 | Date | 2026-12-02 |
 | Base URL | `https://<host>/api/v1` (development: `http://127.0.0.1:8000/api/v1`, Android emulator: `http://10.0.2.2:8000/api/v1`) |
-| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` (not the CSV export) `/budgets`, `/goals` and `/analytics` (dashboard, spending by category, trend); the error format below and the `X-Request-ID` response header apply to every endpoint |
+| Implemented today | `GET /health` (outside `/api/v1`), `GET /api/v1/health/ready`, the `/auth` endpoints (register, login, refresh, logout, logout-all, change-password), `/users/me` and its profile, `/categories`, `/income-sources` and `/transactions` with its CSV export, `/budgets`, `/goals`, `/analytics` (dashboard, spending by category, trend), `/reports/monthly/{month}`, and the data export and account deletion under `/users/me`; the error format below and the `X-Request-ID` response header apply to every endpoint |
 
 ## 1. Conventions
 
@@ -99,8 +99,9 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/users/me/profile` | M | Financial profile |
 | PATCH | `/users/me/profile` | M | Update profile (partial; currency, time zone and locale cannot be cleared) |
 | POST | `/users/me/onboarding/complete` | M | Mark onboarding done |
-| POST | `/users/me/export` | M | Start full data export (JSON/CSV zip) |
-| DELETE | `/users/me` | M | Request account deletion (password required) |
+| POST | `/users/me/terms` | done | Accept the current terms and privacy notice: `{ "version": "2026-12", "confirmed_adult": true }` → the updated user (T-407); another version returns `422` |
+| POST | `/users/me/export` | done | Download all personal data as one JSON file (synchronous in MVP) |
+| DELETE | `/users/me` | done | Delete the account (password required; 30-day grace period) |
 
 ### Income sources
 
@@ -129,7 +130,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/transactions/{id}` | done | Get |
 | PATCH | `/transactions/{id}` | done | Update |
 | DELETE | `/transactions/{id}` | done | Soft delete |
-| GET | `/transactions/export.csv?from=&to=` | M | CSV download |
+| GET | `/transactions/export.csv?from=&to=` | done | CSV download |
 | GET | `/transactions/export.pdf?from=&to=` | 2 | PDF download |
 
 ### Budgets
@@ -162,7 +163,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/analytics/dashboard?month=2026-11` | done | Totals, by category, budgets, goals, recent transactions |
 | GET | `/analytics/spending-by-category?from=&to=` | done | Category totals and percentages |
 | GET | `/analytics/trend?months=6` | done | Income vs expense per month |
-| GET | `/reports/monthly/2026-11` | M | Monthly summary JSON |
+| GET | `/reports/monthly/2026-11` | done | Monthly summary JSON |
 | POST | `/reports/monthly/2026-11/pdf` | 2 | Generate PDF (sync small, `202` + job for large) |
 | GET | `/reports/exports/{id}` | 2 | Export status + short-lived download URL |
 | GET | `/reports/exports/{id}/download` | 2 | Download file (auth required) |
@@ -188,6 +189,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | POST | `/receipts/{id}/confirm` | 2 | Create transaction from reviewed fields |
 | POST | `/receipts/{id}/reprocess` | 2 | Retry OCR |
 | DELETE | `/receipts/{id}` | 2 | Delete receipt and file |
+| PATCH | `/users/me/profile` `{ "cloud_ocr_enabled": true }` | 2 | Separate opt-in before any image goes to a cloud OCR provider; records consent time |
 
 ### AI assistant (Phase 2)
 
@@ -199,6 +201,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/assistant/conversations/{id}` | 2 | Messages |
 | POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question |
 | DELETE | `/assistant/conversations/{id}` | 2 | Delete conversation |
+| POST | `/assistant/messages/{id}/confirm` | 2 | Save a transaction the assistant drafted, from the fields the user reviewed (F-47) |
 | GET | `/assistant/usage` | 2 | Today's quota usage |
 
 ### Notifications
@@ -225,7 +228,8 @@ Content-Type: application/json
   "password": "example-only-N0t-a-real-password",
   "display_name": "Asha",
   "device_name": "Android – Pixel 7",
-  "accepted_terms_version": "2026-11"
+  "accepted_terms_version": "2026-12",
+  "confirmed_adult": true
 }
 ```
 
@@ -261,7 +265,9 @@ As implemented (T-103):
 - `display_name` is 1–100 characters with no control characters; `device_name` is optional (1–100 characters).
 - The password must meet the policy in SECURITY.md §2. Violations return `422 validation_error` with `errors: [{"field": "password", ...}]`; the password is never echoed.
 - Unknown fields return `422`.
-- `accepted_terms_version` is required (1–20 characters). It is stored as `users.terms_version`, together with `terms_accepted_at` set from the server clock, as the consent record (DATABASE.md §4.1).
+- `accepted_terms_version` must be the current version of the terms and privacy notice (`2026-12`, `app/core/legal.py`); anything else returns `422`. It is stored as `users.terms_version`, together with `terms_accepted_at` set from the server clock, as the consent record (DATABASE.md §4.1).
+- `confirmed_adult` must be `true`: the user confirms being 18 or older (DPDP Act 2023 §9, T-407). It is stored as `users.adult_confirmed_at`.
+- Every user object includes `accepted_current_terms`. It is false until the account has accepted the current version and confirmed its age; the app then shows only the "updated terms" screen.
 - The account gets its own copy of the 25 default categories (18 expense, 7 income; DATABASE.md §4.6, D-04) in the same transaction (T-107).
 - Auth responses carry `Cache-Control: no-store`.
 
@@ -361,6 +367,21 @@ Implemented (T-106):
 - Registration always creates the profile. If it is missing anyway, it is created with the defaults instead of failing.
 - `PATCH /api/v1/users/me` with `{ "display_name": "Asha R" }` changes the display name (1–100 characters, trimmed, no control characters) and returns the body above. Email changes are not part of this endpoint.
 - `POST /api/v1/users/me/onboarding/complete` marks onboarding as finished and returns the body above. Calling it again changes nothing and keeps the first completion time.
+
+### 3.4a Personal data export and account deletion (T-402)
+
+`POST /users/me/export` returns `200` with `Content-Disposition: attachment; filename="spendscope-export-2026-12-04.json"`: one JSON document with `format` (`spendscope-export`), `version` (1), `exported_at`, `account`, and one list per table that holds the user's data (`user_financial_profiles`, `categories`, `income_sources`, `transactions`, `budgets`, `savings_goals`, `goal_contributions`, `notification_preferences`, `refresh_tokens`). Soft-deleted rows are included with their `deleted_at`, because they are still stored until purged. Password and token hashes are never included. A test fails if a new table with a `user_id` column is missing from the export. The export is built synchronously; the asynchronous zip with receipt images (`report_exports`) comes with receipts in Phase 2.
+
+```http
+DELETE /api/v1/users/me
+{ "password": "<current password>" }
+```
+
+```json
+{ "purge_after": "2027-01-03T10:15:00Z", "detail": "You have been signed out everywhere. Sign in again before the purge date to cancel the deletion." }
+```
+
+`202`. Every refresh token is revoked and access tokens stop working at once. Signing in with the password before `purge_after` cancels the deletion. After that, the daily job `python -m app.jobs.purge` deletes the account, and `ON DELETE CASCADE` removes everything it owns (PRD FR-11). A wrong password returns `422` (`field: password`). Five wrong passwords in a minute pause deletion for the account (`429`), as for a password change.
 
 ### 3.5 Update profile
 
@@ -597,6 +618,20 @@ Implemented (T-303):
 - `GET /analytics/trend?months=6` (1–24): one entry per month, oldest first, ending with the current month; months without activity are zero.
 - Every figure is computed on read from the user's own live data. A start after the end, or a month count outside 1–24, returns `422`.
 
+### 3.10a Monthly summary (T-304)
+
+`GET /reports/monthly/2026-11` returns the month in review, compared with the month before:
+
+- **Totals:** `income_total`, `expense_total`, `net`, `savings_rate_percent` (or `null` without income), `transaction_count`.
+- **Daily average:** `average_daily_expense` is spending per day, over the days so far in the current month, otherwise over the whole month.
+- **Previous month:** `previous_month`, `previous_income_total`, `previous_expense_total`, and `expense_change_percent`, which is `null` when the previous month had no spending.
+- **By category:** `by_category` is the dashboard's list (sub-categories rolled up, D-25) plus `previous_amount` for each category.
+- **Budgets:** `budgets` has the same shape as `GET /budgets?month=`.
+- **Goals:** `saved_to_goals` is the net of goal contributions dated in the month (D-17: not spending).
+- **Largest expenses:** `largest_expenses` holds the top 3.
+
+A month outside 2000-01 to 2100-12, or not in `YYYY-MM` form, returns `422`.
+
 ### 3.11 CSV export
 
 ```http
@@ -612,6 +647,13 @@ Content-Disposition: attachment; filename="spendscope-transactions-2026-11-01_20
 date,type,amount,currency,category,income_source,merchant,note,payment_method,source
 2026-11-29,expense,450.00,INR,Groceries,,Fresh Mart,Weekly groceries,upi,manual
 ```
+
+Implemented (T-401):
+
+- **Range:** `from` and `to` are inclusive and default to the current month in the profile's time zone; a start after the end returns `422`. Only the user's own live transactions are included, oldest first.
+- **Columns:** `category` and `income_source` are names; `source` is how the row was created.
+- **Excel:** the file is UTF-8 with a byte order mark, so Excel shows non-ASCII text correctly.
+- **Formula injection (SECURITY.md §7):** user-written text (category, income source, merchant, note) that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`.
 
 ### 3.12 Upload receipt (Phase 2)
 
@@ -695,6 +737,31 @@ PATCH /api/v1/notifications/preferences
 ```
 
 `200` with the full preferences object.
+
+### 3.15 Scope: receipt and UPI screenshot scanning, AI chatbot (Phase 2)
+
+Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both before they are built. Milestones M6 and M8 in FEATURE_BACKLOG.md.
+
+**Receipt and UPI screenshot scanning (F-20, F-21; T-508 – T-510, T-519 – T-521)**
+
+- **Capture:**
+  - Android: camera, gallery, or sharing an image to SpendScope.
+  - Windows: file picker, drag and drop, or pasting an image with Ctrl+V.
+  - Every route sends the image to `POST /receipts`.
+- **Image kinds:** `kind` is `receipt` or `upi_screenshot`, chosen by the app or detected by the backend. UPI screenshots come from GPay, PhonePe, Paytm and BHIM.
+- **Extracted fields:**
+  - Receipts: merchant, date, total, tax, line items.
+  - UPI screenshots: payee name, amount, date and time, `upi_reference` (the UTR), `payment_app` and status. A failed or pending payment is flagged and never pre-filled as an expense.
+- **Review:** the result opens the normal quick-add form, pre-filled and marked "from receipt". `POST /receipts/{id}/confirm` creates the transaction with `source: "receipt"` and links it. Transactions then show `receipt_id`, read from `receipts.transaction_id`, so the link is stored in one place only.
+- **Duplicates:** the same file is caught by `sha256`. The same UPI payment from a second screenshot is caught by `upi_reference`; the app warns and the user decides.
+- **Data minimisation:** UPI IDs and phone numbers in screenshots are not kept as fields. Only the payee name is stored; `ocr_raw_text` is masked before it is saved.
+- **Consent:** a cloud OCR provider needs the separate `cloud_ocr_enabled` opt-in; on-server OCR does not.
+
+**AI financial chatbot (F-27, plus F-47 drafts; T-514 – T-518, T-522, T-523)**
+
+- **Answers:** questions about the user's own spending, budgets and goals, through the read-only tools in ARCHITECTURE.md §8.
+- **Logging expenses in plain language:** "Spent 450 on groceries at Fresh Mart today". A `propose_transaction` tool returns a draft (type, amount, date, category, merchant) stored in the assistant message. The app shows it as a card that opens the pre-filled quick-add form. `POST /assistant/messages/{id}/confirm` saves it with `source: "assistant"`. Nothing is written without the user's confirmation (SECURITY.md §10).
+- **Consent:** off until the user opts in (`POST /assistant/consent`, DPDP Act 2023). Turning it off stops all calls to the LLM provider. Conversations are kept 180 days, can be deleted, are included in the data export and are deleted with the account.
 
 ## 4. Pydantic schema notes (for implementation)
 

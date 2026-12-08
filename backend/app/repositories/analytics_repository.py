@@ -10,7 +10,7 @@ from decimal import Decimal
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
-from app.models import Transaction
+from app.models import GoalContribution, SavingsGoal, Transaction
 
 
 def _in_period(user_id: uuid.UUID, start: date, end: date) -> list[ColumnElement[bool]]:
@@ -65,3 +65,40 @@ def recent(db: Session, user_id: uuid.UUID, limit: int) -> list[Transaction]:
             .limit(limit)
         )
     )
+
+
+def count_in_period(db: Session, user_id: uuid.UUID, start: date, end: date) -> int:
+    return db.scalar(select(func.count()).where(*_in_period(user_id, start, end))) or 0
+
+
+def largest_expenses(
+    db: Session, user_id: uuid.UUID, start: date, end: date, limit: int
+) -> list[Transaction]:
+    return list(
+        db.scalars(
+            select(Transaction)
+            .where(*_in_period(user_id, start, end), Transaction.type == "expense")
+            .order_by(Transaction.amount.desc(), Transaction.occurred_on.desc())
+            .limit(limit)
+        )
+    )
+
+
+def contributions_total(db: Session, user_id: uuid.UUID, start: date, end: date) -> Decimal:
+    """Net money put into the user's live goals, by contribution date."""
+    total = db.scalar(
+        select(func.sum(GoalContribution.amount))
+        .join(
+            SavingsGoal,
+            (SavingsGoal.user_id == GoalContribution.user_id)
+            & (SavingsGoal.id == GoalContribution.goal_id),
+        )
+        .where(
+            GoalContribution.user_id == user_id,
+            GoalContribution.deleted_at.is_(None),
+            SavingsGoal.deleted_at.is_(None),
+            GoalContribution.contributed_on >= start,
+            GoalContribution.contributed_on < end,
+        )
+    )
+    return total if total is not None else Decimal(0)

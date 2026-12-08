@@ -253,6 +253,8 @@ class _IncomeSourceDialogState extends ConsumerState<_IncomeSourceDialog> {
     final currency =
         ref.watch(currentProfileProvider).value?.baseCurrency ?? 'INR';
     return AlertDialog(
+      // Scrolls when large text makes it taller than the screen (T-408).
+      scrollable: true,
       title: Text(
         widget.source == null ? 'New income source' : 'Edit income source',
       ),

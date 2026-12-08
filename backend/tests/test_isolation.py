@@ -89,6 +89,7 @@ class Person:
             f"{API}/goals",
             f"{API}/goals/{self.goal_id}/contributions",
             f"{API}/analytics/dashboard?month=2026-12",
+            f"{API}/reports/monthly/2026-12",
         ]
         return {url: self.request("GET", url).json() for url in urls}
 
@@ -116,7 +117,12 @@ def _routes() -> list[tuple[str, str, APIRoute]]:
 
 
 def routes_with_id_in_path() -> set[tuple[str, str]]:
-    return {(method, path) for method, path, route in _routes() if route.dependant.path_params}
+    """Routes with an ID in the path; other path values (like a month) are not IDs."""
+    return {
+        (method, path)
+        for method, path, route in _routes()
+        if any(p.name == "id" or p.name.endswith("_id") for p in route.dependant.path_params)
+    }
 
 
 def id_fields_in_bodies() -> set[tuple[str, str, str]]:

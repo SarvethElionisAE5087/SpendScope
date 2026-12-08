@@ -1,10 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The app talks to the SpendScope backend. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- usesCleartextTraffic="false" covers native code only: Flutter's own networking ignores it,
+         so release builds also refuse plain HTTP in core/network/api_client.dart. -->
     <!-- No backup or device transfer of app data: the stored sign-in token must not leave
          this device (docs/SECURITY.md §5). -->
     <application
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="SpendScope"
         android:name="${applicationName}"

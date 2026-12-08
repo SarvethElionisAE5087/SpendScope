@@ -20,7 +20,7 @@ from app.schemas.transactions import (
     TransactionType,
     TransactionUpdate,
 )
-from app.services import transaction_service
+from app.services import export_service, transaction_service
 
 router = APIRouter(
     prefix="/transactions",
@@ -31,6 +31,29 @@ router = APIRouter(
 # A client-chosen key, such as a UUID, that makes a create request safe to retry.
 IdempotencyKey = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{8,64}$")]
 SearchText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+@router.get("/export.csv", response_class=Response)
+def export_csv(
+    user: CurrentUser,
+    db: DbSession,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+) -> Response:
+    """Transactions in a date range (inclusive; default this month) as CSV (T-401).
+
+    UTF-8 with a byte order mark so Excel shows non-ASCII text correctly. Text that a
+    spreadsheet would run as a formula is escaped (docs/SECURITY.md §7).
+    """
+    filename, text = export_service.transactions_csv(db, user, date_from, date_to)
+    return Response(
+        content="﻿" + text,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("")

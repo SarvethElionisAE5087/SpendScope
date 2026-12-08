@@ -19,7 +19,8 @@
 - M0 backend work: T-001 – T-007 and T-009 (merged into `main` 2026-12-02).
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
-- M3 on `feature/m3-budgets`: T-301 budgets API (`ece1a24`); T-302 goals (migration `0008`), T-303 analytics, and the Flutter T-305 dashboard and T-306 budgets/goals screens (committed as `ce0c2a4` and `47b2bbe`; verified on the Android emulator and Windows, with two fixes from that check).
+- M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
+- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (`fa40d56`, `cdd166c`, `7f1d356`); T-405 and T-406 (`2ff06a4`, `07a6e5a`); MSIX tool, T-403 and T-408 (not yet committed).
 
 ### Pending
 
@@ -429,3 +430,134 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
     - The goal page centred its content vertically (it reused `FormPage`); it is now a top-aligned page.
     - Each fix has a widget test.
   - **Tooling:** the Windows app is now driven without touching the rest of the desktop. Screenshots come from the app window (`PrintWindow`), and clicks and typing are posted to its `FLUTTERVIEW` window.
+
+## 2026-12-04 – M3 merged; T-304, T-401, T-402 (backend); receipt and AI scopes
+
+- **M3:** the device-check fixes were committed as `814eb98`, and `feature/m3-budgets` was merged into `main` as `5236c7a`.
+- **Before a GitHub push:**
+  - `.env` is ignored and was never committed; only `.env.example` is tracked.
+  - A scan of every commit found no real secret from `.env` and no token or private-key patterns. It prints key names only.
+  - The local `.env` still uses the placeholder `JWT_SECRET`, which is fine for development only.
+  - The `gh` CLI is not installed, so the owner creates the private repository and pushes.
+- **T-304** (`GET /reports/monthly/{month}`, `app/api/v1/reports.py`):
+  - The month's totals, savings rate, transaction count and daily average.
+  - The previous month's totals and the change in spending; categories with their previous amount.
+  - The month's budgets, net goal contributions and the 3 largest expenses.
+- **T-401** (`GET /transactions/export.csv`, `export_service.py`):
+  - The inclusive range defaults to this month. The file is UTF-8 with a byte order mark for Excel.
+  - Text starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`.
+- **T-402**:
+  - **Export:** `POST /users/me/export` returns one JSON file with every table that has a `user_id`. A test fails if a new table is missing. Hashes are never included.
+  - **Deletion:** `DELETE /users/me` needs the password and revokes every session at once; access tokens stop working because the account can no longer sign in.
+  - **Cancellation:** signing in during the 30-day grace period cancels the deletion. That changes an M1 rule; `test_auth_login.py` now checks that an account past the grace period cannot sign in.
+  - **Purge:** `python -m app.jobs.purge_deleted_accounts` hard-deletes accounts after the grace period, and `ON DELETE CASCADE` removes their data. It still needs scheduling (T-404).
+  - **Rate limit:** wrong passwords for deletion are limited per account.
+- The isolation self-check now treats only `id` and `*_id` path parameters as IDs, so `{month}` is not one.
+- **Scoped for Phase 2** (docs only, before the privacy notice T-409; API_DOCUMENTATION.md §3.15):
+  - **Receipts and UPI screenshots:** UPI payment screenshots alongside receipts; Android gallery and share; Windows paste and drag and drop. Results go into the quick-add form; `receipt_id` is read from `receipts.transaction_id`. A separate cloud OCR consent; UPI IDs and phone numbers are masked.
+  - **AI chatbot:** logging expenses as drafts the user confirms (F-47, `source = 'assistant'`).
+  - **New tasks:** T-519 – T-523.
+- **Verification:** `pytest` 533 passed; `ruff`, `mypy --strict` (107 files) and `alembic check` clean.
+
+## 2026-12-05 – T-401 and T-402 in the app
+
+- The owner chose: two commits for the M4 backend and the scope docs; signing in within 30 days cancels a deletion; `file_picker` for saving files.
+- **Package:** added `file_picker` 13.4.1, a federated package (`android_file_picker`, `windows_file_picker`) with no `flutter/material.dart` imports. Its `saveFile` shows the system save dialog on Android and Windows. It sits behind `FileSaver` (`lib/core/files/file_saver.dart`) so tests use a fake.
+- **More → Your data:**
+  - **Export transactions (CSV):** a date range picker that defaults to this month.
+  - **Download all my data:** the JSON export. Both use the file name the backend sends (the name only, never a path).
+  - **Delete account:** a page with what happens and when, an "I understand" box, then the password. On success the app forgets the session (`SessionController.forgetSession`, no backend call, because every session has already ended) and shows the purge date with how to cancel.
+- **Test support:** `FakeBackend` sends `String` bodies as they are (CSV); `pumpSpendScopeApp` takes extra provider overrides.
+- **Verification:** `flutter analyze` clean; `flutter test` 152 passed (new: file name parsing, data download, cancelled save, CSV range and byte order mark, deletion with a wrong and a right password, accessibility in both themes).
+
+## 2026-12-05 – Device check of exports and deletion; T-409 drafts
+
+- **Android emulator** (debug build against the local backend; the emulator kept returning to landscape, so the app showed the navigation rail):
+  - **Data download:** "Download all my data" opened Android's own save dialog with `spendscope-export-2026-12-05.json` in Downloads. The saved file had 28 transactions, 4 budgets and 2 goals, and no password hash.
+  - **CSV:** "Export transactions (CSV)" defaulted to 1–5 Dec. It saved `spendscope-transactions-2026-12-01_2026-12-05.csv`, starting with the byte order mark (`ef bb bf`), with a header and 8 rows of 10 fields and CRLF line endings.
+  - **Deletion:** delete account with the password led to the welcome screen with "Your account will be deleted on 4 Jan 2027. Sign in before then to cancel." In the database the deletion was pending and no session was live.
+  - **Cancellation:** signing in again cancelled it; the database shows nothing pending, the backend logged "Account deletion cancelled by signing in", and all data was intact.
+- **Windows** (debug build):
+  - The app opened signed out, because the deletion had revoked its session.
+  - After signing in, both exports opened the Windows "Save File" dialog with the suggested name and wrote the files: JSON with the same counts; CSV with the byte order mark and 8 rows.
+  - The dialog ignored a file name set programmatically and saved to its default folder, the app's working directory under `build/` (ignored by git). The files were moved to the scratchpad.
+  - Deleting on Windows was not repeated: the app window had been minimized on the owner's desktop, and the flow is the same Dart code verified on Android. Clicks sent to the minimized window reached nothing; the backend log shows no request from them.
+- **T-409 drafts** in `docs/legal/`:
+  - **Privacy Notice:** DPDP Act 2023 structure; an itemised table of what is collected and why; optional receipt/UPI scanning and AI assistant with separate consent; sharing, storage region, retention, the 30-day deletion recovery, rights, grievances, security, 18+ only, and changes.
+  - **Terms of Use:** written in plain English.
+  - **Review checklist:** placeholders to fill in, points for a lawyer (DPDP Rules 2025 timelines, log retention, languages, the liability wording), and product gaps.
+  - **Product gaps found:** there is no age confirmation at sign-up, and soft-deleted items are kept until the account is deleted.
+
+## 2026-12-05 – 18+ confirmation, purge of deleted items, T-407 screens
+
+- **Owner's details in the documents:**
+  - Mugesh M, individual developer, Chennai, Tamil Nadu, India; Grievance Officer Mugesh M; contact `privacy@spendscope.app`, as the owner asked.
+  - Jurisdiction: Chennai, Tamil Nadu.
+  - No bracketed placeholders remain, and a test checks this.
+  - Not-yet-decided items are stated honestly: not yet hosted, no outside service providers yet, no backups yet (with the 35-day overwrite promised once there are). The review checklist says to confirm control of the `spendscope.app` domain before publishing.
+- **18+ (DPDP Act §9):**
+  - Registration requires `confirmed_adult: true` and the current terms version `2026-12` (`app/core/legal.py`).
+  - Migration `0009` adds `users.adult_confirmed_at`.
+  - User objects carry `accepted_current_terms`; `POST /users/me/terms` records acceptance of the new version.
+- **Erasing deleted items (Privacy Notice §6):**
+  - `retention_service.purge_deleted_items` erases soft-deleted transactions, budgets, goals (with their contributions), contributions, categories and income sources 30 days after deletion.
+  - The foreign keys do not cascade, so it goes in order, and categories and income sources still referred to wait.
+  - One daily job, `python -m app.jobs.purge`, now runs it and the account purge (replacing `purge_deleted_accounts`).
+- **T-407 in the app:**
+  - **Documents:** `assets/legal/` holds copies of `docs/legal/`, and a test fails if they differ. They are shown by a small built-in Markdown viewer (`core/widgets/markdown_text.dart`; no new package). It handles headings, lists, tables as cards on phones, bold text and links between the two documents.
+  - **Routes:** `/legal/terms` and `/legal/privacy` open in any state. They are linked from sign-up, the updated-terms screen and More → About.
+  - **Sign-up:** separate "I am 18 or older" and "I accept the Terms of Use and Privacy Notice" boxes.
+  - **Existing accounts:** an account on an older version is held on "Please review our updated terms" until it ticks both boxes and accepts. From there it can read both documents, download its data, delete the account or log out (Terms §10).
+- **Found while testing:**
+  - The new checkboxes validated against a stale value, so their error did not clear when ticked; they now check the field's own value.
+  - Loading the documents through the asset bundle's cache made a test hang depending on test order; the two small files are now read without the cache.
+- **Verification:** `pytest` 546 passed; `ruff`, `mypy --strict` (112 files) and `alembic check` clean; migration 0009 applied to the development database. `flutter analyze` clean; `flutter test` 165 passed (new: document copies and placeholders, the updated-terms gate, reading documents before signing up, the 18+ box, accessibility).
+
+## 2026-12-05 – Device check of T-407; T-405 Android release setup; icons; MSIX configuration
+
+- **Leftovers from the previous session:** the backend shell had already ended (port 8000 free). An idle Gradle daemon was reused for the builds, then stopped.
+- **T-407 device check:**
+  - **Android:**
+    - The test account, on the old draft consent, was held on "Please review our updated terms".
+    - The Terms of Use and the Privacy Notice opened in the viewer, and the link between them worked.
+    - Accepting stored version 2026-12 and the age confirmation, then showed the dashboard.
+    - At sign-up, submitting without "I am 18 or older" showed the error. A new account (`e2e-t407@example.test`) with both boxes went straight to onboarding, with both recorded.
+  - **Windows:** with the test account's consent reset to the draft, the gate appeared; the Privacy Notice read cleanly; accepting showed the dashboard.
+  - **Fixed after the check:** the gate's two "Read…" buttons touched when they wrapped (now `runSpacing`); table labels ending in "?" got an extra colon.
+- **T-405 Android release:**
+  - **Application ID:** `in.spendscope.app` (namespace too; the Kotlin package is written with `` `in` ``).
+  - **Signing:** release signing comes from the git-ignored `android/key.properties` (template `key.properties.example`), falling back to the debug key with a warning. The owner creates the upload key (frontend README).
+  - **Cleartext:** `android:usesCleartextTraffic="false"`.
+- **Found on the emulator:** a release APK built with `API_BASE_URL=http://10.0.2.2:8000` still reached the HTTP backend; the log shows a 401 from a deliberately wrong password. Flutter's networking ignores Android's cleartext setting.
+  - **Fix:** `SecureConnectionInterceptor` in `core/network/api_client.dart` allows only HTTPS in release builds, and plain HTTP to `10.0.2.2`, `localhost` and `127.0.0.1` in debug builds. It applies to Windows too.
+  - **Re-checked:** the rebuilt release APK shows "SpendScope only connects to its server over a secure connection (HTTPS)", and the backend received no request.
+  - **Tests:** `test/core/network/secure_connection_test.dart`.
+- **Icons:** `tool/generate_icons_test.dart` draws them with the in-app logo painter (now public `SpendScopeMarkPainter`):
+  - **Android:** legacy mipmaps, plus an adaptive icon with the gradient background as an XML drawable, the mark as foreground and a monochrome layer for themed icons.
+  - **Windows:** `app_icon.ico` with PNG images at 16–256 px.
+  - **MSIX:** a 512 px logo.
+  - **Checked:** the new icon on the emulator's home screen, and in the icon extracted from the Windows `.exe`. The `.exe` copyright now reads "Copyright (C) 2026 Mugesh M".
+- **T-406 MSIX:** `msix_config` in `pubspec.yaml` (display name, publisher Mugesh M, identity `in.spendscope.app`, the logo, `internetClient` only, `en-in`). The `msix` tool and a signing certificate wait for the owner's approval.
+- **Verification:** `flutter analyze` clean; `flutter test` 169 passed. Release APK and Windows release build both build.
+
+## 2026-12-05 – MSIX build, T-403 security review, T-408 accessibility pass
+
+- **Commits:** `2ff06a4` (HTTPS-only release, device-check fixes) and `07a6e5a` (Android release setup, icons, MSIX settings, docs). `android/key.properties` stays ignored.
+- **Signed Android bundle:** not built yet. The owner's `android/key.properties` still holds the template placeholders for `storeFile`, `storePassword` and `keyPassword`, and no keystore exists at the template path. This was checked by key name only; the values were never printed. The build runs once the file is filled in.
+- **MSIX:**
+  - Added `msix` 3.18.0 (dev). Its built-in test certificate has a public private key, so it is not used.
+  - `windows/packaging/New-TestCertificate.ps1` lets the owner create their own self-signed certificate (subject `CN=SpendScope Test, O=Mugesh M, C=IN`, as `publisher` in `msix_config`).
+  - `dart run msix:create --sign-msix false` built an unsigned package whose manifest has identity `in.spendscope.app`, that publisher, `internetClient` plus `runFullTrust`, and `en-in`.
+  - Release builds may now use plain HTTP to `localhost` and `127.0.0.1` only (traffic that never leaves the computer), so a locally installed package can reach the local backend. `10.0.2.2` and everything else stay HTTPS-only.
+- **T-403 (SECURITY.md §11):** new `tests/test_security_checklist.py`, covering every money field, the logs of a full flow and the per-account limit. Two fixes:
+  - **Exponent money strings:** `"1e3"` was accepted on all 11 money fields; money strings must now be plain digits.
+  - **Per-account limit:** the general limit of 120 signed-in requests a minute was documented but missing; it is now in `get_auth_context`.
+  - **Already covered** by existing self-checking tests: requests without sign-in, two-user isolation and secrets.
+- **T-408:** new `test/accessibility/large_text_small_screen_test.dart` opens 18 screens (dashboard, transactions and form, budgets and dialog, goals, goal page and money dialog, More, categories, income sources, Privacy Notice, delete account, updated terms, onboarding, welcome, login, registration). Each runs at 2x text on a 320 x 568 phone with long names and large amounts, and must meet the tap-target, label and contrast guidelines. Fixes:
+  - **Amount rows:** a ListTile with a trailing amount failed to lay out; with thousands of cascading errors the first run seemed to hang. The new `AmountTile` puts the amount below the title when it does not fit beside it, and a screen reader reads the row as one item. It is used on the dashboard and the transaction list.
+  - **Month switcher:** the month name now wraps.
+  - **Dialogs:** budget, goal, money, category and income source dialogs scroll.
+  - **Dialog contrast:** Material's default dialog background left green button text at 4.49:1; dialogs now use the card surface.
+- **Verification:**
+  - Backend: `pytest` 661 passed; `ruff` and `mypy --strict` (113 files) clean.
+  - App: `flutter analyze` clean; `flutter test` 187 passed.

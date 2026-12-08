@@ -23,12 +23,16 @@ Future<void> fillForm(WidgetTester tester, {bool acceptTerms = true}) async {
   await enterField(tester, 'Email', 'asha@example.test');
   await enterField(tester, 'Password', password);
   if (acceptTerms) {
-    await tapAndSettle(tester, find.byType(Checkbox));
+    await tapAndSettle(tester, find.text(adultBox));
+    await tapAndSettle(tester, find.text(termsBox));
   }
 }
 
 Future<void> submit(WidgetTester tester) =>
     tapAndSettle(tester, find.widgetWithText(FilledButton, 'Create account'));
+
+const String adultBox = 'I am 18 or older.';
+const String termsBox = 'I accept the Terms of Use and Privacy Notice.';
 
 void main() {
   testWidgets('creates the account with consent and continues to onboarding', (
@@ -53,6 +57,7 @@ void main() {
       'display_name': 'Asha',
       'device_name': 'SpendScope for Android',
       'accepted_terms_version': currentTermsVersion,
+      'confirmed_adult': true,
     });
     expect(store.refreshToken, 'rt_test-refresh-1');
     expect(find.text('Currency and region'), findsOneWidget);
@@ -69,6 +74,10 @@ void main() {
     expect(find.text('Enter your name.'), findsOneWidget);
     expect(find.text('Enter your email address.'), findsOneWidget);
     expect(find.text('Choose a password.'), findsOneWidget);
+    expect(
+      find.text('You must be 18 or older to use SpendScope.'),
+      findsOneWidget,
+    );
     expect(
       find.text('Please accept the terms to create an account.'),
       findsOneWidget,
@@ -204,11 +213,36 @@ void main() {
       expect(find.text('Enter your name.'), findsNothing);
       expect(find.text('Choose a password.'), findsOneWidget);
 
-      await tapAndSettle(tester, find.byType(Checkbox));
+      await tapAndSettle(tester, find.text(termsBox));
       expect(
         find.text('Please accept the terms to create an account.'),
         findsNothing,
       );
     },
   );
+
+  testWidgets('without confirming 18 or older nothing is sent', (tester) async {
+    final backend = FakeBackend();
+    await openRegistration(tester, backend);
+
+    await fillForm(tester, acceptTerms: false);
+    await tapAndSettle(tester, find.text(termsBox));
+    await submit(tester);
+
+    expect(
+      find.text('You must be 18 or older to use SpendScope.'),
+      findsOneWidget,
+    );
+    expect(backend.requests, isEmpty);
+  });
+
+  testWidgets('the documents can be read before signing up', (tester) async {
+    await openRegistration(tester, FakeBackend());
+
+    await tapAndSettle(tester, find.text('Read the Privacy Notice'));
+    expect(find.widgetWithText(AppBar, 'Privacy Notice'), findsOneWidget);
+
+    await tapAndSettle(tester, find.byType(BackButton));
+    expect(find.widgetWithText(AppBar, 'Create account'), findsOneWidget);
+  });
 }

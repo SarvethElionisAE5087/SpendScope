@@ -153,9 +153,9 @@ Implemented (T-205, `backend/tests/test_isolation.py`): a second user tries the 
 
 ## 8. API security
 
-- HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2` (implemented in `android/app/src/debug/res/xml/network_security_config.xml`, which also allows `localhost` and `127.0.0.1`).
+- HTTPS only in any non-local environment; HSTS at the reverse proxy. Android release builds block cleartext traffic; a debug-only network security config allows `10.0.2.2` (implemented in `android/app/src/debug/res/xml/network_security_config.xml`, which also allows `localhost` and `127.0.0.1`). **Flutter's own networking ignores that Android setting** (seen on the emulator on 2026-12-05: a release build reached an HTTP backend). So the app's HTTP client also refuses plain HTTP: `SecureConnectionInterceptor` in `core/network/api_client.dart` allows only HTTPS in release builds (plain HTTP only to the loopback addresses `localhost` and `127.0.0.1`, whose traffic never leaves the computer, so a locally installed test build can reach a local backend), and plain HTTP to the three development hosts in debug builds, on Android and Windows alike.
 - **Rate limiting** (in-process limiter backed by PostgreSQL or memory in MVP): login 5/min per IP+email with exponential backoff, register 3/min per IP, password reset 3/hour per email, assistant per-user daily quota, general 120 req/min per user.
-  - **Implemented (T-105, `backend/app/core/rate_limit.py`):** the login and registration limits.
+  - **Implemented (T-105, `backend/app/core/rate_limit.py`):** the login and registration limits; per-account lockouts for wrong passwords in a password change (T-110) and an account deletion (T-402); and, since the T-403 review, the general limit of 120 signed-in requests a minute per account, checked in `get_auth_context`.
   - **Login:** counts *failed* attempts per client IP and email (normalised to lower case). Five within 60 s lock that key for 60 s, and each further lockout doubles (120 s, 240 s …, capped at 60 min). The lock is checked before the password. A successful login clears the count, and a day without failures resets the backoff.
   - **Registration:** counts every well-formed attempt per IP, including ones rejected with 409 or 422; malformed requests do not count.
   - **Responses:** `429 rate_limited` with `Retry-After`. Log entries name the limiter but not the email or IP.
@@ -178,8 +178,9 @@ Implemented (T-205, `backend/tests/test_isolation.py`): a second user tries the 
 - **Encryption in transit:** TLS 1.2+ everywhere, including database connections in production (`sslmode=require`).
 - **Encryption at rest:** managed PostgreSQL and object storage with encryption at rest enabled; backups encrypted.
 - **Logging:** structured logs exclude request bodies for financial endpoints; a redaction filter removes `password`, `token`, `authorization`, `amount`, `note`, `merchant`, email addresses and OCR text. Error trackers (if added) must have PII scrubbing on. Implemented in `backend/app/core/logging.py`. Request logs record method, path, status and duration but never query strings, and Uvicorn's access log and httpx's per-request INFO logs are turned off for the same reason.
-- **Retention:** receipts kept until the user deletes them or the account; AI conversations 180 days by default; email outbox payloads 30 days; export files 7 days; security logs 90 days.
+- **Retention:** items the user deletes (soft delete) are erased 30 days later by `python -m app.jobs.purge`; receipts kept until the user deletes them or the account; AI conversations 180 days by default; email outbox payloads 30 days; export files 7 days; security logs 90 days.
 - **User rights:** in-app data export (F-14) and account deletion. Deletion revokes sessions immediately, then purges data, files and AI history within 30 days (grace period allows cancellation).
+- **Receipt and UPI screenshot images:** stored outside the web root, served only to their owner, deleted with the receipt or the account. UPI IDs and phone numbers in screenshots are masked before OCR text is stored (T-519).
 - **Privacy notice and consent:** clear notice at registration; explicit, separate opt-in for the AI assistant and for any cloud OCR that sends images to a third party. The primary market is India (D-15, approved 2026-12-02), so the baseline is India's Digital Personal Data Protection Act 2023: notice, consent, purpose limitation, correction and erasure rights, and breach notification. Check GDPR if EU users are targeted later.
 - **Screens:** option to hide balances on the dashboard; on Android set `FLAG_SECURE` for sensitive screens as an optional setting (prevents screenshots and recent-apps previews).
 - **Third parties:** maintain a list of sub-processors (hosting, email, OCR, LLM) with what data each receives.
@@ -190,7 +191,7 @@ The assistant must only access financial data belonging to the authenticated use
 
 1. **Server-side only.** The Flutter app calls SpendScope's API; only the backend holds `AI_API_KEY` and talks to the LLM provider.
 2. **User binding.** The assistant service receives `current_user.id` from the auth dependency. Tool functions are closures bound to that ID: `get_spending_summary(start, end, group_by)` has no `user_id` parameter for the model to set. Tools call the same user-scoped services as the REST API.
-3. **Read-only tools.** Phase 2 tools can only read. Future write actions produce drafts that the user confirms in the app.
+3. **Read-only tools.** Phase 2 tools can only read, except `propose_transaction` (F-47, T-522), which stores a draft. A transaction is created only when the user confirms the pre-filled form in the app.
 4. **Least data.** No bulk export into the prompt. Tools return aggregates or at most 50 transactions with only the fields needed (date, amount, category, merchant). Email, names, date of birth, receipt images and IDs of other systems are never sent.
 5. **Prompt injection defence.** User-generated text inside tool results (notes, merchant names, OCR text) is wrapped and labelled as data; the system prompt states tool data is never instructions; tool arguments are validated and capped server-side, so a manipulated model cannot widen its own access.
 6. **Consent and control.** Off by default; consent screen explains what is sent and to whom; users can turn it off and delete conversations at any time.
@@ -207,6 +208,29 @@ The assistant must only access financial data belonging to the authenticated use
 - [ ] No sensitive values appear in logs for the happy path and error path.
 - [ ] Rate limits apply where defined.
 - [ ] New secrets added only to `.env.example` as placeholders.
+
+### Review of 2026-12-05 (T-403, end of M4)
+
+Every endpoint through T-402 and T-407 was checked against the list above. Where possible the checks are tests that cover new routes and fields automatically.
+
+| Check | How it is verified | Result |
+|---|---|---|
+| Unauthenticated request returns 401 | `tests/test_route_protection.py` calls every route except a short public list | Pass |
+| Second user cannot reach the first user's records | `tests/test_isolation.py` covers every ID in a path, body or query, the lists, the dashboard and the monthly report. `tests/test_exports_and_deletion.py` covers the CSV and JSON exports. | Pass |
+| Invalid money values rejected | `tests/test_security_checklist.py` sends 10 bad values to every money field of every request body and query (11 fields): JSON numbers, 3 decimals, exponent, NaN, Infinity, too large, empty, commas | **Fixed:** exponent strings such as `"1e3"` were accepted. Money strings must now be plain digits (`_PLAIN_DECIMAL` in `schemas/common.py`). |
+| No sensitive values in logs | `tests/test_security_checklist.py` runs a full flow: register, a failed login, a transaction with merchant and note, an invalid amount, both exports, refresh, a wrong and a right account deletion. It then searches every log record. | Pass: no password, token, email, merchant, note or amount in any record |
+| Rate limits where defined | Login, registration, password change and account deletion each have tests; the general per-account limit is in `tests/test_security_checklist.py` | **Fixed:** the general limit of 120 requests a minute per account was documented but missing. Password reset (T-505) and the assistant quota (Phase 2) come with their features. |
+| Secrets only as placeholders | Git history scan for `.env` values and key or token patterns (2026-12-04); `tests/test_config.py` rejects the placeholder `JWT_SECRET` outside development | Pass. The local `.env` still uses placeholders, which is fine for development only. |
+
+App side, from the same review:
+- Release builds connect only over HTTPS (`SecureConnectionInterceptor`; found on the emulator, see §8).
+- Tokens are kept in secure storage, and Android backup is off.
+- Release signing keys stay outside the repository (`android/key.properties`, git-ignored).
+
+Still open before public release:
+- The rate limits are kept in memory for each process, so they need a shared store with several workers (T-404).
+- HTTPS and HSTS at the reverse proxy (T-404).
+- A lawyer's review of the legal documents (`docs/legal/REVIEW_CHECKLIST.md`).
 
 ## 12. Items not yet implemented (by design)
 

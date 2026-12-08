@@ -78,7 +78,7 @@ erDiagram
 3. **Repository rule.** Every repository method takes `user_id` from the authenticated context; there is no "get by id" without it.
 4. **404 for foreign IDs.** A row owned by someone else is indistinguishable from a missing one.
 5. **Optional defence in depth (future, D-16):** PostgreSQL Row-Level Security with `SET app.current_user_id` per request. Not required for MVP, but the schema supports it unchanged.
-6. **Deletion.** `ON DELETE CASCADE` from `users` removes all owned data when an account is purged.
+6. **Deletion.** `ON DELETE CASCADE` from `users` removes all owned data when an account is purged. Since T-402, `users.deletion_requested_at` starts a 30-day grace period; the daily job `python -m app.jobs.purge` then deletes the user row. The same job permanently erases soft-deleted transactions, budgets, goals, contributions, categories and income sources 30 days after their `deleted_at` (Privacy Notice §6). Foreign keys do not cascade between those tables, so children go first, and a category or income source goes only when nothing refers to it.
 
 ## 4. Tables
 
@@ -100,6 +100,7 @@ Columns `created_at`, `updated_at` exist on every table and are omitted below un
 | deletion_requested_at | timestamptz | yes | account deletion grace period |
 | terms_version | varchar(20) | no | version of the terms of use and privacy notice the user accepted, for example `2026-11` |
 | terms_accepted_at | timestamptz | no | when that version was accepted |
+| adult_confirmed_at | timestamptz | yes | when the user confirmed being 18 or older (migration `0009`, T-407); null for accounts that have not yet accepted the `2026-12` terms |
 
 Implemented in migrations `0001_users` and `0003_users_terms_consent` (`backend/app/models/user.py`). The case-insensitive unique index is named `users_email_lower_uq`. IDs are UUIDv7 from `backend/app/utils/ids.py`.
 
@@ -137,6 +138,8 @@ All personal fields are optional. Registration asks only for email, password and
 | financial_goals_note | text | yes | free text, max 1000 chars (validated in API) |
 | ai_assistant_enabled | boolean | no | default false (explicit opt-in) |
 | ai_consent_at | timestamptz | yes | |
+| cloud_ocr_enabled | boolean | no | default false; separate opt-in before images go to a cloud OCR provider (Phase 2) |
+| cloud_ocr_consent_at | timestamptz | yes | |
 
 ### 4.3 refresh_tokens
 
@@ -222,7 +225,7 @@ Implemented in M1 (T-107, migration `0004_categories`), earlier than the other M
 | merchant | varchar(120) | yes | |
 | note | varchar(500) | yes | |
 | payment_method | varchar(20) | yes | `cash`, `card`, `upi`, `bank_transfer`, `wallet`, `other` |
-| source | varchar(15) | no | `manual`, `receipt`, `recurring`, `import` |
+| source | varchar(15) | no | `manual`, `receipt`, `recurring`, `import`, `assistant` (a draft from the AI chatbot that the user confirmed, F-47) |
 | recurring_rule_id | uuid | yes | composite FK; set when generated |
 | recurring_occurrence_on | date | yes | `UNIQUE (recurring_rule_id, recurring_occurrence_on)` prevents duplicate generation |
 | idempotency_key | varchar(64) | yes | `UNIQUE (user_id, idempotency_key)` |
@@ -343,12 +346,16 @@ Goal progress = `SUM(amount)` of non-deleted contributions. Contributions are se
 | content_type | varchar(50) | no | `image/jpeg`, `image/png`, `application/pdf` |
 | file_size_bytes | int | no | |
 | sha256 | char(64) | no | duplicate detection per user |
+| kind | varchar(15) | no | `receipt` or `upi_screenshot` (GPay, PhonePe, Paytm, BHIM) |
 | status | varchar(12) | no | `pending`, `processing`, `processed`, `failed`, `confirmed` |
 | ocr_provider | varchar(30) | yes | |
 | ocr_raw_text | text | yes | |
 | extracted | jsonb | yes | `{merchant, date, total, tax, currency, items:[{name, qty, amount}], confidence}`; amounts stored as strings |
 | failure_reason | varchar(200) | yes | |
 | processed_at | timestamptz | yes | |
+| upi_reference | varchar(35) | yes | UTR from a UPI screenshot; partial index `(user_id, upi_reference)` for duplicate warnings (not unique: the user decides) |
+
+For a UPI screenshot, `extracted` holds `{payee_name, amount, paid_at, upi_reference, payment_app, payment_status}`. UPI IDs and phone numbers are not stored as fields, and `ocr_raw_text` is saved with them masked. A transaction's `receipt_id` in the API is read from `receipts.transaction_id`, so the link is stored once. Receipt images are deleted with the receipt or the account.
 
 ### 4.13 notification_preferences (1:1 with users)
 
@@ -403,6 +410,8 @@ Security emails (verification, password reset, new-device sign-in) are always se
 | model | varchar(60) | yes | |
 | input_tokens / output_tokens | int | yes | cost tracking and quotas |
 | created_at | timestamptz | no | index `(conversation_id, created_at)` |
+
+A transaction drafted by the assistant (F-47) is kept in the `tool_payload` of its assistant message as `{draft: {type, amount, occurred_on, category_id, merchant}, status: proposed|confirmed|dismissed, transaction_id}`. No separate table is needed; confirming creates the transaction with `source = 'assistant'`.
 
 Retention: default 180 days, configurable; deleted with the account.
 

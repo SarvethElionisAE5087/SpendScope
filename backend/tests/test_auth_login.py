@@ -1,7 +1,7 @@
 """POST /api/v1/auth/login (T-103, docs/API_DOCUMENTATION.md §3.2, docs/SECURITY.md §2)."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from argon2 import PasswordHasher, Type
@@ -60,7 +60,9 @@ def test_wrong_password_and_unknown_email_get_the_same_answer(
 
 @pytest.mark.parametrize(
     "state",
-    [{"is_active": False}, {"deletion_requested_at": datetime(2026, 12, 1, tzinfo=UTC)}],
+    # Deletion requested more than 30 days ago: past the grace period, the account is
+    # waiting to be purged and signing in no longer restores it (T-402).
+    [{"is_active": False}, {"deletion_requested_at": datetime.now(UTC) - timedelta(days=31)}],
 )
 def test_disabled_accounts_cannot_log_in(
     client: TestClient, user_factory: Callable[..., User], state: dict[str, object]

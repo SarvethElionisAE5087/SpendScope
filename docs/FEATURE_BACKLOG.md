@@ -29,7 +29,7 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
-**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is complete (T-201 – T-208, plus T-012), verified on the Android emulator and the Windows desktop app, and merged into `main`. M3 is in progress on `feature/m3-budgets`: the M3 backend (T-301 – T-303) and the Flutter dashboard and budgets/goals screens (T-305, T-306) are done; device verification on Android and Windows is next, then T-304 (P1). Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
+**Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is complete (T-201 – T-208, plus T-012), verified on the Android emulator and the Windows desktop app, and merged into `main`. M3 is complete (T-301 – T-306), verified on the Android emulator and Windows, and merged into `main`. M4 is in progress on `feature/m4-release`: T-304 (carried over from M3), T-401, T-402, T-407 and T-409 are done. T-409 still needs the owner's lawyer review before external users; see `docs/legal/REVIEW_CHECKLIST.md`. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
 
@@ -100,7 +100,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-301 | Calendar-month budgets: one row per category per month, partial unique indexes, repeat-monthly carry-forward with `ON CONFLICT DO NOTHING`, computed status, concurrency test for duplicate creation (**done** 2026-12-04, backend: migration `0007_budgets`; see API_DOCUMENTATION.md §3.8. The Flutter screen is T-306) | P0 | M |
 | T-302 | Savings goals + contributions (**done** 2026-12-04: migration `0008_savings_goals`; see API_DOCUMENTATION.md §3.9) | P0 | M |
 | T-303 | Analytics: dashboard, by category, 6-month trend (**done** 2026-12-04; see API_DOCUMENTATION.md §3.10) | P0 | M |
-| T-304 | Monthly summary endpoint | P1 | S |
+| T-304 | Monthly summary endpoint (**done** 2026-12-04; see API_DOCUMENTATION.md §3.10a) | P1 | S |
 | T-305 | Flutter: dashboard with charts (fl_chart) (**done** 2026-12-04: the first screen after sign-in, per PRD §6 step 8) | P0 | M |
 | T-306 | Flutter: budgets and goals screens (**done** 2026-12-04, with goal detail: add, withdraw and remove entries) | P0 | M |
 
@@ -108,15 +108,15 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 | ID | Item | Pri | Size |
 |---|---|---|---|
-| T-401 | CSV export with formula-injection escaping | P0 | S |
-| T-402 | Full data export and account deletion | P0 | M |
-| T-403 | Security checklist pass (SECURITY.md §11) | P0 | S |
+| T-401 | CSV export with formula-injection escaping (**done** 2026-12-04; Flutter: More → Export transactions (CSV), saved with `file_picker`; see API_DOCUMENTATION.md §3.11) | P0 | S |
+| T-402 | Full data export and account deletion (**done** 2026-12-04: JSON export, password-confirmed deletion with a 30-day grace period, purge job; Flutter: More → Download all my data, Delete account; see API_DOCUMENTATION.md §3.4a) | P0 | M |
+| T-403 | Security checklist pass (SECURITY.md §11) (**done** 2026-12-05: two fixes, exponent money strings and the missing per-account limit; results in SECURITY.md §11) | P0 | S |
 | T-404 | Hosting setup, HTTPS, managed PostgreSQL, backups | P0 | M |
-| T-405 | Android release config (signing outside repo, no cleartext, backup exclusions) | P0 | S |
-| T-406 | Windows packaging (MSIX) | P1 | S |
-| T-407 | Privacy notice and terms screens | P0 | S |
-| T-408 | Accessibility and responsive layout pass | P1 | S |
-| T-409 | Write the terms of use and privacy notice (DPDP Act 2023 notice: what is collected, why, retention, rights, grievance contact). Registration records consent to `draft-2026-12` (`currentTermsVersion` in `features/auth/data/auth_api.dart`); publish the documents under a real version, show them from T-407's screens, and ask accounts that accepted an older version to accept the new one. **Must be done before any user outside the team signs up.** | P0 | S |
+| T-405 | Android release config (signing outside repo, no cleartext, backup exclusions) (**done** 2026-12-05: application ID `in.spendscope.app`; release signing from the git-ignored `android/key.properties`, falling back to the debug key; HTTPS enforced in the app's HTTP client, because Flutter ignores Android's cleartext setting; new launcher icons, adaptive with a monochrome layer). The upload key itself is created by the owner (frontend README). | P0 | S |
+| T-406 | Windows packaging (MSIX) (in progress: icon, logo and `msix_config`; `msix` 3.18.0 added; an unsigned package builds with the right identity and capabilities. Signing with the owner's own test certificate (`windows/packaging/New-TestCertificate.ps1`) and a test install are the owner's steps.) | P1 | S |
+| T-407 | Privacy notice and terms screens (**done** 2026-12-05: documents bundled from `docs/legal` and readable signed in or out; 18+ and terms boxes at sign-up; existing accounts must accept version `2026-12` before using the app; `POST /users/me/terms`, migration `0009`) | P0 | S |
+| T-408 | Accessibility and responsive layout pass (**done** 2026-12-05: `test/accessibility/` opens 18 screens at 2x text on a 320 x 568 phone; fixed amount rows, the month switcher, dialogs that could not scroll, and dialog button contrast) | P1 | S |
+| T-409 | Write the terms of use and privacy notice (DPDP Act 2023 notice: what is collected, why, retention, rights, grievance contact). Registration records consent to `draft-2026-12` (`currentTermsVersion` in `features/auth/data/auth_api.dart`); publish the documents under a real version, show them from T-407's screens, and ask accounts that accepted an older version to accept the new one. **Must be done before any user outside the team signs up.** (Draft ready for owner review 2026-12-05: `docs/legal/PRIVACY_NOTICE.md`, `TERMS_OF_USE.md`, `REVIEW_CHECKLIST.md`.) | P0 | S |
 
 ### Phase 2
 
@@ -140,6 +140,11 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-516 | F-27 | Conversations, consent, quotas, retention | P0 | M |
 | T-517 | F-27 | Flutter: chat UI, consent screen | P0 | M |
 | T-518 | F-27 | Prompt-injection and hallucination test set | P1 | S |
+| T-519 | F-20/21 | UPI payment screenshots (GPay, PhonePe, Paytm, BHIM): detect, extract payee, amount, time, UTR and status; mask UPI IDs and phone numbers; duplicate warning by UTR (scoped 2026-12-04, API_DOCUMENTATION.md §3.15) | P0 | M |
+| T-520 | F-20 | Flutter capture routes: Android gallery and share-to-SpendScope; Windows paste (Ctrl+V) and drag and drop; all open the pre-filled quick-add form for confirmation | P0 | M |
+| T-521 | F-20 | `receipt_id` on transactions (read from `receipts.transaction_id`), receipt badge and image view on the transaction | P0 | S |
+| T-522 | F-27, F-47 | Chat expense logging: `propose_transaction` draft, confirmation card opening quick-add, `POST /assistant/messages/{id}/confirm`, `source = 'assistant'` | P0 | M |
+| T-523 | F-27 | Separate cloud OCR consent (`cloud_ocr_enabled`) and AI consent screens; both described in the privacy notice (T-409) | P0 | S |
 
 ### Future enhancements (kept from the product vision)
 

@@ -310,6 +310,8 @@ class _BudgetDialogState extends ConsumerState<_BudgetDialog> {
         ref.watch(currentProfileProvider).value?.baseCurrency ?? 'INR';
 
     return AlertDialog(
+      // Scrolls when large text makes it taller than the screen (T-408).
+      scrollable: true,
       title: Text(
         editing
             ? 'Edit budget for ${Months.label(widget.month)}'

@@ -37,7 +37,31 @@ The backend URL is set at build time. Only non-secret values may be passed this 
 flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
-The default is `http://127.0.0.1:8000`, and the client adds `/api/v1/`. The Android emulator reaches the host computer at `10.0.2.2`; debug builds allow plain HTTP to that address only (and `localhost`), release builds HTTPS only.
+The default is `http://127.0.0.1:8000`, and the client adds `/api/v1/`. The Android emulator reaches the host computer at `10.0.2.2`; debug builds allow plain HTTP to that address only (and `localhost`), release builds HTTPS only. The HTTPS rule is enforced by the app's HTTP client (`SecureConnectionInterceptor`), because Flutter's networking ignores Android's cleartext setting.
+
+### Release builds (T-405, T-406)
+
+- **Application ID:** `in.spendscope.app`, permanent once published on Google Play. `in` is a Kotlin keyword, so `MainActivity.kt` writes its package as ``package `in`.spendscope.app``.
+- **Upload key:** create it once, keep it outside the repository and back it up. Choose the passwords yourself; never commit them or the `.jks` file:
+
+  ```powershell
+  & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\.android-keys\spendscope-upload.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+  ```
+
+  Then copy `android/key.properties.example` to `android/key.properties` (git-ignored) and fill it in. Without that file, `flutter build apk --release` signs with the debug key: fine for trying a release build, not for Google Play.
+- **Release build:**
+
+  ```powershell
+  flutter build appbundle --release --dart-define=API_BASE_URL=https://<backend host>
+  ```
+
+- **Icons:** generated from the in-app logo painter. After changing the logo, run `flutter test tool/generate_icons_test.dart` to redraw the Android launcher icons (legacy and adaptive), `windows/runner/resources/app_icon.ico` and `windows/packaging/spendscope_logo.png`.
+- **Windows installer (MSIX):** settings in `msix_config` (`pubspec.yaml`); the `msix` dev tool builds it.
+  1. Create your own test certificate once: `powershell -File windows\packaging\New-TestCertificate.ps1`. It asks for a password and writes `spendscope-msix-test.pfx` and `.cer` to `%USERPROFILE%\.spendscope-keys\`, outside the repository.
+  2. Build and sign: `dart run msix:create --certificate-path "$env:USERPROFILE\.spendscope-keys\spendscope-msix-test.pfx" --certificate-password <your password>`. The package is `build\windows\x64\runner\Release\spendscope_app.msix`.
+  3. Trust the `.cer` (for example "Local Machine > Trusted People" in `certlm.msc`), then open the `.msix` to install it.
+
+  Never use the `msix` tool's built-in test certificate: its private key is public. Release builds talk to the backend over HTTPS, except to `127.0.0.1` or `localhost` on the same computer, so a locally installed package can use the local backend.
 
 ## Project structure
 

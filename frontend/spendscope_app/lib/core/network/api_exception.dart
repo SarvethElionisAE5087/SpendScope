@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import 'package:spendscope_app/core/network/api_client.dart';
+
 /// A failed backend request, in a form screens can show.
 ///
 /// The backend answers errors with RFC 9457 problem details: a stable `code`,
@@ -31,6 +33,13 @@ class ApiException implements Exception {
         );
       case DioExceptionType.badResponse:
         return _fromResponse(error.response!);
+      case DioExceptionType.unknown when error.error is InsecureConnectionError:
+        return const ApiException(
+          code: insecureConnectionCode,
+          message:
+              'SpendScope only connects to its server over a secure '
+              'connection (HTTPS).',
+        );
       case DioExceptionType.badCertificate:
       case DioExceptionType.cancel:
       case DioExceptionType.transformTimeout:
@@ -40,6 +49,7 @@ class ApiException implements Exception {
   }
 
   static const String networkErrorCode = 'network_error';
+  static const String insecureConnectionCode = 'insecure_connection';
   static const String _genericMessage =
       'Something went wrong. Please try again.';
 

@@ -71,14 +71,14 @@ Built after the MVP is stable and in use.
 
 | ID | Feature | Scope |
 |---|---|---|
-| F-20 | Camera-based receipt scanning | Capture with camera on Android, pick an image file on Windows; upload to backend; attach to a transaction. |
+| F-20 | Camera-based receipt scanning | Capture with camera or pick from the gallery (or share an image) on Android; pick, drag and drop or paste (Ctrl+V) an image on Windows; receipts and UPI payment screenshots; upload to backend; attach to a transaction. |
 | F-21 | OCR extraction | Backend extracts merchant, date, total, tax and (best effort) line items; user reviews and confirms before a transaction is created. |
 | F-22 | Recurring expenses and income | Rules (daily, weekly, monthly, yearly with interval); scheduled job creates transactions or reminders; pause, edit, end. |
 | F-23 | Monthly financial reports (PDF) | Generated PDF report for a month: summary, category breakdown, budgets, goals, top merchants. |
 | F-24 | PDF export | Export transaction lists and reports as PDF. |
 | F-25 | Email integration and notifications | Verification email, password reset, budget threshold alerts, upcoming recurring bills, monthly report email. User-controlled preferences. |
 | F-26 | Notification preferences | Per-channel (email, in-app) and per-type toggles, quiet hours, monthly report opt-in. |
-| F-27 | Personal AI financial chatbot | Chat that answers questions about the user's own data ("How much did I spend on food last month?"), read-only, using server-side tools scoped to the authenticated user. Opt-in with clear consent. |
+| F-27 | Personal AI financial chatbot | Chat that answers questions about the user's own data ("How much did I spend on food last month?"), using server-side tools scoped to the authenticated user; can draft an expense from a plain-language message for the user to confirm (F-47). Opt-in with clear consent. |
 | F-28 | Budget alerts | In-app and email alerts at 80% and 100% of a budget. |
 | F-29 | Advanced analytics | Year view, category trends, merchant breakdown, average daily spend. |
 

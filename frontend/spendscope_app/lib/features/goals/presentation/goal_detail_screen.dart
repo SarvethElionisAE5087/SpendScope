@@ -313,6 +313,8 @@ class _MoneyDialogState extends ConsumerState<_MoneyDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // Scrolls when large text makes it taller than the screen (T-408).
+      scrollable: true,
       title: Text(widget.withdraw ? 'Withdraw money' : 'Add money'),
       content: SizedBox(
         width: AppLayout.panelMaxWidth,

@@ -52,8 +52,8 @@ SpendScope/
 │   │   ├── core/                # config.py, database.py, errors.py, logging.py [M0]; security.py [M1, password hashing done]
 │   │   ├── models/              # SQLAlchemy ORM models, one file per aggregate (base.py [M0]; user, profile, notification_preferences, refresh_token, category [M1]; income_source, transaction [M2]; budget, savings_goal [M3])
 │   │   ├── schemas/             # Pydantic request/response models
-│   │   ├── services/            # business logic per feature (auth_, user_, category_ [M1]; income_source_, transaction_ [M2]; budget_, goal_, analytics_service.py [M3])
-│   │   ├── repositories/        # data access, always user-scoped (user_, refresh_token_, category_ [M1]; income_source_, transaction_ [M2]; budget_, goal_, analytics_ [M3])
+│   │   ├── services/            # business logic per feature (auth_, user_, category_ [M1]; income_source_, transaction_ [M2]; budget_, goal_, analytics_service.py [M3]; account_, export_, consent_, retention_service.py [M4])
+│   │   ├── repositories/        # data access, always user-scoped (user_, refresh_token_, category_ [M1]; income_source_, transaction_ [M2]; budget_, goal_, analytics_ [M3]; export_, retention_ [M4])
 │   │   ├── integrations/        # new: llm/, ocr/, email/, storage/
 │   │   ├── jobs/                # new: recurring.py, notifications.py, reports.py, __main__.py
 │   │   └── utils/               # ids.py (UUIDv7) [M1]; later money.py, dates.py, csv helpers
@@ -152,7 +152,7 @@ Implementation notes from M1 (T-108 – T-110):
 | Charts | `fl_chart` | Pure Dart, both platforms. |
 | Local DB (future) | `drift` over SQLite | Typed queries and migrations; supports Windows and Android. |
 
-Installed in M0 and locked in `pubspec.lock` (Flutter 3.50.1, Dart 3.14.0): `flutter_riverpod` 3.5.0, `go_router` 18.1.4, `dio` 5.11.1, `material_ui` 1.11.1. The other packages in the table are added when the feature that needs them is built. `flutter_secure_storage` 11.2.0 was added in M1 (T-108), and `decimal` 3.2.7 in M2 (T-012), and `fl_chart` 1.3.2 in M3 (T-305). Money is formatted by hand in `core/money/money.dart` rather than with `intl`, whose number formatting goes through `double`. After onboarding, `app/home_shell.dart` shows Home (the dashboard), Transactions, Budgets, Goals and More (categories and income sources) with a bottom navigation bar below 600 px and a navigation rail above. On phones the shell is deliberately not a `Scaffold`, so each section's own `Scaffold` shows SnackBars and lifts its + button above them. Charts get the API's decimal strings as `double` for drawing only; amounts shown as text always come from `Money`, and each chart has a text description for screen readers. It is the app's first plugin with native code, and on Windows Flutter needs Developer Mode (for symbolic links) to build an app with plugins; `flutter analyze` and `flutter test` work without it. Its Windows part also needs the C++ ATL libraries with Visual Studio.
+Installed in M0 and locked in `pubspec.lock` (Flutter 3.50.1, Dart 3.14.0): `flutter_riverpod` 3.5.0, `go_router` 18.1.4, `dio` 5.11.1, `material_ui` 1.11.1. The other packages in the table are added when the feature that needs them is built. `flutter_secure_storage` 11.2.0 was added in M1 (T-108), and `decimal` 3.2.7 in M2 (T-012), `fl_chart` 1.3.2 in M3 (T-305), and `file_picker` 13.4.1 in M4 (T-401, T-402), for the system save dialog on Android and Windows behind a small `FileSaver` interface (`core/files/`). Money is formatted by hand in `core/money/money.dart` rather than with `intl`, whose number formatting goes through `double`. After onboarding, `app/home_shell.dart` shows Home (the dashboard), Transactions, Budgets, Goals and More (categories and income sources) with a bottom navigation bar below 600 px and a navigation rail above. On phones the shell is deliberately not a `Scaffold`, so each section's own `Scaffold` shows SnackBars and lifts its + button above them. Charts get the API's decimal strings as `double` for drawing only; amounts shown as text always come from `Money`, and each chart has a text description for screen readers. It is the app's first plugin with native code, and on Windows Flutter needs Developer Mode (for symbolic links) to build an app with plugins; `flutter analyze` and `flutter test` work without it. Its Windows part also needs the C++ ATL libraries with Visual Studio.
 
 **Material library:** Flutter 3.47 and later deprecate `package:flutter/material.dart`; the app imports `package:material_ui/material_ui.dart`. Before adding a package that uses Material widgets, check that it also imports `material_ui`. Otherwise its `MaterialApp` and `Theme` are different classes from the app's, and it silently ignores the SpendScope theme.
 
@@ -273,7 +273,7 @@ API assistant_service:
 Guardrails:
 
 - Provider-agnostic `LlmClient` interface; no provider selected yet (D-10, deferred); a fake client is used in development and tests. API key only in backend environment (`AI_API_KEY`).
-- Read-only tools in Phase 2. Any future write action (F-47) returns a draft the user must confirm in the UI.
+- Read-only tools in Phase 2, plus one drafting tool scoped on 2026-12-04 (F-47, T-522): `propose_transaction(type, amount, occurred_on, category, merchant)` validates its arguments and stores a draft in the assistant message. It never writes a transaction. The app shows the draft as a card that opens the pre-filled quick-add form; only `POST /assistant/messages/{id}/confirm`, sent when the user taps Save, creates it (`source = 'assistant'`).
 - Tool argument validation (date ranges capped, limits capped) to stop prompt injection from widening queries.
 - Text from the user's own records (notes, merchant names, OCR text) is treated as data in prompts, never as instructions.
 - Answers include the period and figures used; a standard "not financial advice" note for advice-like questions.
@@ -292,6 +292,15 @@ Guardrails:
 7. Status → processed (or failed with reason). App polls GET /receipts/{id} or refreshes.
 8. User reviews pre-filled form → POST /receipts/{id}/confirm creates the transaction and links it.
 ```
+
+Scope added on 2026-12-04 (T-519 – T-521):
+
+- **Capture routes:**
+  - Android: camera, gallery, or another app sharing an image to SpendScope.
+  - Windows: file picker, drag and drop, or pasting an image from the clipboard (Ctrl+V).
+  - All of them use the same upload and review path.
+- **UPI payment screenshots** (`kind = 'upi_screenshot'`): a parser per payment app (GPay, PhonePe, Paytm, BHIM) reads payee, amount, time, UTR and payment status. Failed or pending payments are flagged instead of pre-filled. UPI IDs and phone numbers are masked before the OCR text is stored.
+- **Review:** the extracted fields open the normal quick-add form, so every route ends in the same confirmation step as manual entry.
 
 Provider options (decision deferred, see [DECISIONS.md §5](DECISIONS.md#5-deferred-decisions)):
 

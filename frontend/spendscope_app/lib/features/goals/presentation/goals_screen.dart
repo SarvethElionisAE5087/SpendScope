@@ -215,6 +215,8 @@ class _GoalDialogState extends ConsumerState<GoalDialog> {
     final currency =
         ref.watch(currentProfileProvider).value?.baseCurrency ?? 'INR';
     return AlertDialog(
+      // Scrolls when large text makes it taller than the screen (T-408).
+      scrollable: true,
       title: Text(widget.goal == null ? 'New savings goal' : 'Edit goal'),
       content: SizedBox(
         width: AppLayout.panelMaxWidth,

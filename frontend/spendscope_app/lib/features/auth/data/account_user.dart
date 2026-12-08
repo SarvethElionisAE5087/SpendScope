@@ -7,6 +7,7 @@ class AccountUser {
     required this.displayName,
     required this.emailVerified,
     required this.onboardingCompleted,
+    this.acceptedCurrentTerms = true,
   });
 
   factory AccountUser.fromJson(Map<String, dynamic> json) => AccountUser(
@@ -15,6 +16,8 @@ class AccountUser {
     displayName: json['display_name'] as String,
     emailVerified: json['email_verified'] as bool,
     onboardingCompleted: json['onboarding_completed'] as bool,
+    // Missing from an older backend: treat as accepted rather than lock out.
+    acceptedCurrentTerms: json['accepted_current_terms'] as bool? ?? true,
   );
 
   final String id;
@@ -22,4 +25,8 @@ class AccountUser {
   final String displayName;
   final bool emailVerified;
   final bool onboardingCompleted;
+
+  /// False until the current terms are accepted and the user confirmed
+  /// being 18 or older (T-407).
+  final bool acceptedCurrentTerms;
 }

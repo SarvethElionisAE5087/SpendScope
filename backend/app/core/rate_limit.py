@@ -211,10 +211,29 @@ class AuthRateLimits:
         )
     )
 
+    # Wrong passwords when deleting the account (T-402), for the same reason.
+    account_deletion_failures: FailureLockout = field(
+        default_factory=lambda: FailureLockout(
+            "account_deletion",
+            limit=5,
+            window_seconds=60,
+            base_lockout_seconds=60,
+            max_lockout_seconds=60 * 60,
+        )
+    )
+
+    # Every signed-in request, per account (docs/SECURITY.md §8: "general 120 req/min per
+    # user"). Limits a stolen token or a runaway client; normal use stays far below it.
+    per_user: SlidingWindowLimiter = field(
+        default_factory=lambda: SlidingWindowLimiter("per_user", limit=120, window_seconds=60)
+    )
+
     def reset(self) -> None:
+        self.per_user.reset()
         self.registration.reset()
         self.login_failures.reset()
         self.change_password_failures.reset()
+        self.account_deletion_failures.reset()
 
 
 auth_rate_limits = AuthRateLimits()

@@ -9,6 +9,7 @@ import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/core/formatting/dates.dart';
 import 'package:spendscope_app/core/layout/app_layout.dart';
 import 'package:spendscope_app/core/money/money.dart';
+import 'package:spendscope_app/core/widgets/amount_tile.dart';
 import 'package:spendscope_app/core/widgets/category_avatar.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/features/auth/presentation/widgets/account_menu_button.dart';
@@ -390,17 +391,14 @@ class _TransactionTile extends StatelessWidget {
         ? t.amount.format(locale: locale, signed: true)
         : '−${t.amount.format(locale: locale)}';
 
-    return ListTile(
+    return AmountTile(
       leading: CategoryAvatar(icon: t.category?.icon, color: t.category?.color),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: details.isEmpty
-          ? null
-          : Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Text(
-        amount,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: t.isIncome ? theme.colorScheme.primary : null,
-        ),
+      title: title,
+      subtitle: details.isEmpty ? null : details,
+      maxLines: 2,
+      amount: amount,
+      amountStyle: theme.textTheme.titleSmall?.copyWith(
+        color: t.isIncome ? theme.colorScheme.primary : null,
       ),
       onTap: () => context.go(AppRoutes.transaction(t.id)),
     );

@@ -12,6 +12,14 @@ abstract final class AppRoutes {
   // Signed in.
   static const String onboarding = '/onboarding';
 
+  /// Asks a signed-in account to accept the current terms (T-407).
+  static const String termsUpdate = '/terms-update';
+
+  /// The legal documents: readable signed in or out (T-407).
+  static const String legal = '/legal';
+  static const String terms = '/legal/terms';
+  static const String privacy = '/legal/privacy';
+
   /// Every signed-in screen after onboarding lives under this prefix; `/home`
   /// itself shows the dashboard.
   static const String home = '/home';
@@ -24,6 +32,7 @@ abstract final class AppRoutes {
   static const String budgets = '/home/budgets';
   static const String goals = '/home/goals';
   static const String more = '/home/more';
+  static const String deleteAccount = '/home/delete-account';
 
   static String transaction(String id) => '/home/transactions/$id';
   static String goal(String id) => '/home/goals/$id';

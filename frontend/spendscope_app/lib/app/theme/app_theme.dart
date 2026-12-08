@@ -88,6 +88,14 @@ abstract final class AppTheme {
         centerTitle: false,
         titleTextStyle: textTheme.titleLarge?.copyWith(color: scheme.onSurface),
       ),
+      // Dialogs on the same surface as cards. Material's default dialog colour
+      // in the light theme left green text buttons at 4.49:1, below the 4.5:1
+      // contrast minimum (found by the T-408 accessibility pass).
+      dialogTheme: DialogThemeData(
+        backgroundColor: scheme.brightness == Brightness.light
+            ? scheme.surfaceContainerLowest
+            : scheme.surfaceContainerHigh,
+      ),
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
