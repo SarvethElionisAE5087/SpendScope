@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,15 +16,24 @@ import 'package:spendscope_app/core/widgets/submit_button.dart';
 import 'package:spendscope_app/features/categories/data/categories_api.dart';
 import 'package:spendscope_app/features/income_sources/data/income_sources_api.dart';
 import 'package:spendscope_app/features/profile/presentation/current_profile.dart';
+import 'package:spendscope_app/features/receipts/data/receipts_api.dart';
+import 'package:spendscope_app/features/receipts/presentation/receipt_review_parts.dart';
+import 'package:spendscope_app/features/receipts/presentation/scan_receipt_screen.dart';
 import 'package:spendscope_app/features/transactions/data/transactions_api.dart';
 import 'package:spendscope_app/features/transactions/presentation/transaction_list_controller.dart';
 
 /// Add or edit a transaction (T-207). With [transactionId] it edits, offers
 /// delete with undo, and sends only the fields that changed.
+///
+/// With [receiptId] it reviews a scanned receipt (T-510): the fields start
+/// with what the server read, the image and any warnings are shown, and Save
+/// confirms the receipt, which creates the transaction and links it.
 class TransactionFormScreen extends ConsumerStatefulWidget {
-  const TransactionFormScreen({super.key, this.transactionId});
+  const TransactionFormScreen({super.key, this.transactionId, this.receiptId})
+    : assert(transactionId == null || receiptId == null);
 
   final String? transactionId;
+  final String? receiptId;
 
   @override
   ConsumerState<TransactionFormScreen> createState() =>
@@ -48,14 +59,22 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   bool _busy = false;
   String? _error;
   Map<String, String> _fieldErrors = const {};
+  List<String> _warnings = const [];
+  Future<Uint8List>? _receiptImage;
 
   bool get _editing => widget.transactionId != null;
+  bool get _reviewing => widget.receiptId != null;
   TransactionsApi get _api => ref.read(transactionsApiProvider);
+  ReceiptsApi get _receipts => ref.read(receiptsApiProvider);
 
   @override
   void initState() {
     super.initState();
-    _loading = _editing ? _load() : Future.value();
+    _loading = _editing
+        ? _load()
+        : _reviewing
+        ? _loadReceipt()
+        : Future.value();
   }
 
   @override
@@ -79,6 +98,30 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     _note.text = t.note ?? '';
     return t;
   }
+
+  /// Starts the form with what the server read from the receipt.
+  Future<Transaction?> _loadReceipt() async {
+    final id = widget.receiptId!;
+    // Started now, shown later: until the preview listens, a failure (for
+    // example no connection) must not count as an unhandled error.
+    _receiptImage = _receipts.image(id)..ignore();
+    final draft = ReceiptDraft.fromReceipt(await _receipts.get(id));
+    _amount.text = draft.amount ?? '';
+    _merchant.text = draft.merchant ?? '';
+    _paymentMethod = draft.paymentMethod;
+    _warnings = draft.warnings;
+    final date = draft.date;
+    if (date != null && !date.isAfter(Dates.today())) {
+      _date = date;
+    }
+    return null;
+  }
+
+  /// Reads the image again and waits on the scan screen.
+  void _readAgain() => context.go(
+    AppRoutes.scanReceipt,
+    extra: ScanExistingReceipt(widget.receiptId!),
+  );
 
   void _close() => context.go(AppRoutes.transactions);
 
@@ -117,7 +160,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     });
     try {
       final original = _original;
-      if (original == null) {
+      if (_reviewing) {
+        fields.removeWhere((_, value) => value == null);
+        await _receipts.confirm(widget.receiptId!, fields);
+      } else if (original == null) {
         fields.removeWhere((_, value) => value == null);
         await _api.create(fields, idempotencyKey: _idempotencyKey);
       } else {
@@ -132,9 +178,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       }
       await list.refresh();
       final noun = _type == 'income' ? 'Income' : 'Expense';
-      messenger.showSnackBar(
-        SnackBar(content: Text(_editing ? '$noun updated' : '$noun added')),
-      );
+      final done = _editing
+          ? '$noun updated'
+          : _reviewing
+          ? '$noun added from the receipt'
+          : '$noun added';
+      messenger.showSnackBar(SnackBar(content: Text(done)));
       if (mounted) {
         _close();
       }
@@ -210,10 +259,20 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     final sources = ref.watch(incomeSourcesProvider).value ?? const [];
 
     return FormPage(
-      title: _editing ? 'Edit transaction' : 'Add transaction',
+      title: _editing
+          ? 'Edit transaction'
+          : _reviewing
+          ? 'Check receipt'
+          : 'Add transaction',
       maxWidth: AppLayout.singleColumnMaxWidth,
       leading: BackButton(onPressed: _close),
       actions: [
+        if (_reviewing)
+          IconButton(
+            tooltip: 'Read the receipt again',
+            icon: const Icon(Icons.refresh),
+            onPressed: _busy ? null : _readAgain,
+          ),
         if (_editing && _original != null)
           IconButton(
             tooltip: 'Delete',
@@ -229,6 +288,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             return ErrorBanner(
               message: error is ApiException
                   ? error.message
+                  : _reviewing
+                  ? 'This receipt could not be loaded.'
                   : 'This transaction could not be loaded.',
             );
           }
@@ -258,6 +319,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_reviewing) ...[
+            ReceiptImagePreview(image: _receiptImage),
+            const SizedBox(height: 12),
+            ReceiptWarnings(codes: _warnings),
+            const SizedBox(height: 16),
+          ],
           SegmentedButton<String>(
             segments: const [
               ButtonSegment(
@@ -289,7 +356,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           TextFormField(
             controller: _amount,
             enabled: !_busy,
-            autofocus: !_editing,
+            autofocus: !_editing && !_reviewing,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.next,
             validator: MoneyInput.validate,

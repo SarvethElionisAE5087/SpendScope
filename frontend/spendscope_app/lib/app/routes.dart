@@ -26,6 +26,9 @@ abstract final class AppRoutes {
   static const String dashboard = '/home/dashboard';
   static const String transactions = '/home/transactions';
   static const String newTransaction = '/home/transactions/new';
+
+  /// Scan a receipt or UPI screenshot (T-510); `extra` may be a `ScanStart`.
+  static const String scanReceipt = '/home/transactions/scan';
   static const String categories = '/home/categories';
   static const String incomeSources = '/home/income-sources';
   static const String changePassword = '/home/change-password';
@@ -35,5 +38,8 @@ abstract final class AppRoutes {
   static const String deleteAccount = '/home/delete-account';
 
   static String transaction(String id) => '/home/transactions/$id';
+
+  /// Check a scanned receipt before it is saved as a transaction.
+  static String receiptReview(String id) => '/home/receipts/$id';
   static String goal(String id) => '/home/goals/$id';
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:spendscope_app/app/app.dart';
 import 'package:spendscope_app/core/network/api_client.dart';
 import 'package:spendscope_app/core/storage/token_store.dart';
+import 'package:spendscope_app/features/receipts/data/shared_images.dart';
 
 import 'fake_backend.dart';
 
@@ -26,6 +27,7 @@ Future<void> pumpSpendScopeApp(
   Brightness platformBrightness = Brightness.light,
   FakeBackend? backend,
   TokenStore? tokenStore,
+  SharedImageSource sharedImages = const NoSharedImages(),
   List<Override> overrides = const [],
 }) async {
   tester.view
@@ -44,6 +46,8 @@ Future<void> pumpSpendScopeApp(
         tokenStoreProvider.overrideWithValue(
           tokenStore ?? InMemoryTokenStore(),
         ),
+        // Never the real Android share plugin in tests.
+        sharedImageSourceProvider.overrideWithValue(sharedImages),
         ...overrides,
       ],
       child: const SpendScopeApp(),

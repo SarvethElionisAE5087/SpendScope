@@ -27,6 +27,9 @@ class TransactionsScreen extends ConsumerWidget {
   static void openNew(BuildContext context) =>
       context.go(AppRoutes.newTransaction);
 
+  static void openScan(BuildContext context) =>
+      context.go(AppRoutes.scanReceipt);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= AppLayout.compactMaxWidth;
@@ -43,6 +46,11 @@ class TransactionsScreen extends ConsumerWidget {
           appBar: AppBar(
             title: const Text('Transactions'),
             actions: [
+              IconButton(
+                tooltip: 'Scan receipt',
+                icon: const Icon(Icons.document_scanner_outlined),
+                onPressed: () => openScan(context),
+              ),
               if (wide)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),

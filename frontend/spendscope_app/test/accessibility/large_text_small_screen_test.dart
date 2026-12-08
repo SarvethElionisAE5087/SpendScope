@@ -3,7 +3,10 @@
 // test, and each screen must still meet the tap-target, label and contrast
 // guidelines (expectAccessible).
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'package:spendscope_app/app/routes.dart';
 
 import '../helpers/fake_backend.dart';
 import '../helpers/fixtures.dart';
@@ -131,6 +134,20 @@ Future<void> openApp(
     ..reply('GET', 'goals', 200, {
       'items': [fund],
     })
+    // A scanned UPI screenshot with both kinds of warning.
+    ..reply('GET', 'receipts/r1', 200, {
+      'id': 'r1',
+      'kind': 'upi_screenshot',
+      'status': 'processed',
+      'extracted': {
+        'payee_name': 'Fresh Mart Supermarket Anna Nagar',
+        'amount': '123456.78',
+        'date': '2026-12-01',
+        'warnings': ['payment_failed', 'duplicate_upi_reference'],
+      },
+      'failure_reason': null,
+      'transaction_id': null,
+    })
     ..reply('GET', 'goals/g1', 200, fund)
     ..reply('GET', 'goals/g1/contributions', 200, {
       'items': [
@@ -178,6 +195,16 @@ void main() {
     'transaction form': (tester) async {
       await openSection(tester, 'Transactions');
       await tapAndSettle(tester, find.byTooltip('Add transaction'));
+    },
+    'scan receipt': (tester) async {
+      await openSection(tester, 'Transactions');
+      await tapAndSettle(tester, find.byTooltip('Scan receipt'));
+    },
+    'receipt review': (tester) async {
+      GoRouter.of(tester.element(find.byType(Scaffold).first))
+          .go(AppRoutes.receiptReview('r1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Check receipt'), findsOneWidget);
     },
     'budgets': (tester) => openSection(tester, 'Budgets'),
     'budget dialog': (tester) async {

@@ -20,6 +20,8 @@ import 'package:spendscope_app/features/goals/presentation/goal_detail_screen.da
 import 'package:spendscope_app/features/goals/presentation/goals_screen.dart';
 import 'package:spendscope_app/features/income_sources/presentation/income_sources_screen.dart';
 import 'package:spendscope_app/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:spendscope_app/features/receipts/presentation/scan_receipt_screen.dart';
+import 'package:spendscope_app/features/receipts/presentation/shared_image_listener.dart';
 import 'package:spendscope_app/features/transactions/presentation/transaction_form_screen.dart';
 import 'package:spendscope_app/features/transactions/presentation/transactions_screen.dart';
 import 'package:spendscope_app/features/welcome/presentation/welcome_screen.dart';
@@ -118,6 +120,18 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.newTransaction,
         builder: (context, state) => const TransactionFormScreen(),
       ),
+      // Before ':id', so "scan" is not taken for a transaction ID.
+      GoRoute(
+        path: AppRoutes.scanReceipt,
+        builder: (context, state) => ScanReceiptScreen(
+          start: state.extra is ScanStart ? state.extra! as ScanStart : null,
+        ),
+      ),
+      GoRoute(
+        path: '/home/receipts/:id',
+        builder: (context, state) =>
+            TransactionFormScreen(receiptId: state.pathParameters['id']),
+      ),
       GoRoute(
         path: '${AppRoutes.transactions}/:id',
         builder: (context, state) =>
@@ -130,8 +144,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // The sections, with bottom navigation or a navigation rail.
       ShellRoute(
-        builder: (context, state, child) =>
-            HomeShell(location: state.matchedLocation, child: child),
+        builder: (context, state, child) => SharedImageOpener(
+          // An image shared to SpendScope opens straight in the scanner.
+          onImage: (context, path) =>
+              context.go(AppRoutes.scanReceipt, extra: ScanSharedFile(path)),
+          child: HomeShell(location: state.matchedLocation, child: child),
+        ),
         routes: [
           GoRoute(
             path: AppRoutes.dashboard,
