@@ -764,7 +764,7 @@ A UPI payment screenshot (`kind: "upi_screenshot"`, sent as such or recognised f
   - `payment_failed` or `payment_pending`: show it, and do not pre-fill it as an expense.
   - `duplicate_upi_reference`: another receipt has the same UTR. `duplicate_of` names it; the user decides.
   - `no_text_found`.
-- **Privacy:** UPI IDs, email addresses and phone numbers are masked in the stored OCR text, which is never returned. That includes numbers GPay shows only in part (`+91 •••••1234`, which OCR reads as `+91 cocee *1234`); they become `+91 ****[PHONE]`. A UPI ID is never a field.
+- **Privacy:** UPI IDs, email addresses and phone numbers are masked in the stored OCR text, which is never returned. That includes numbers GPay shows only in part (`+91 •••••1234`, which OCR reads as `+91 cocee *1234`); they become `+91 ****[PHONE]`. The last four digits of a bank account (`XXXXXXXX4321`, "<bank> Bank 4321", "A/c no. 4321") become `XXXX[ACCOUNT]`, and GPay's payer line ("From: <your name> (<your bank>)") becomes `From: [PAYER]`. A UPI ID is never a field.
 - **Not built yet:** `suggested_category_id`.
 
 ```http

@@ -63,6 +63,16 @@ The default is `http://127.0.0.1:8000`, and the client adds `/api/v1/`. The Andr
 
   Never use the `msix` tool's built-in test certificate: its private key is public. Release builds talk to the backend over HTTPS, except to `127.0.0.1` or `localhost` on the same computer, so a locally installed package can use the local backend.
 
+## Scanning receipts (T-510, T-520)
+
+Transactions → **Scan receipt** (the scanner icon in the app bar):
+
+- **Android:** Take photo, or Choose from gallery (the system photo picker; no storage permission). Another app's **Share → SpendScope** with an image opens the scanner too (`android:launchMode="singleTask"` and an `image/*` SEND filter in `AndroidManifest.xml`).
+- **Windows:** drop an image file on the scanner, Choose image, or Paste image (Ctrl+V). The clipboard gives a BMP, which the app converts to PNG before sending.
+- The image goes to `POST /receipts`; the app waits while the server reads it with Tesseract, then opens **Check receipt**: the transaction form, pre-filled, with the image and any warnings. Save calls `POST /receipts/{id}/confirm`. Nothing is saved before that.
+- Photos are scaled to at most 2000 px before sending; anything that is not JPEG or PNG is converted to PNG; over 10 MB is refused in the app.
+- To try it locally, the backend needs Tesseract (`TESSERACT_CMD` in the repository-root `.env`, see docs/DEPLOYMENT.md and backend `tools/scan_receipt.py`).
+
 ## Project structure
 
 ```

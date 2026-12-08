@@ -32,6 +32,8 @@
 
 ### Known issues
 
+- `desktop_drop` 0.8.4 applies the Kotlin Gradle Plugin; a future Flutter release will refuse to build it. Upgrade to 0.9 when `file_picker` moves to `cross_file` 0.4 (2026-12-08).
+
 - The Windows and Android launcher icons are still Flutter's default (replace before release, with the application ID).
 - Gradle cannot install the Android NDK automatically: `sdkmanager` in cmdline-tools 23.0 is a wrapper around the new Android CLI that splits Flutter's `ndk;<version>` argument at the semicolon. Install NDK versions through Android Studio's SDK Manager.
 - Memory is tight with 15.7 GB RAM: `android/gradle.properties` allows Gradle up to 8 GB (Flutter template default, unchanged). Running the emulator, Android Studio and Gradle together once exhausted memory. Run builds in the foreground and close Android Studio when not needed. An emulator started from Android Studio shuts down when Android Studio closes; `flutter emulators --launch Medium_Phone_API_37.0` starts it independently.
@@ -660,3 +662,41 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - `ruff` (check and format) and `mypy --strict` (138 files, now including `tools/`) clean.
   - The isolation suite covers `reprocess`, and `confirm` with another user's category or income source.
   - After the real-screenshot fixes: `pytest` 799 passed (11 more); `ruff` and `mypy --strict` clean.
+
+## 2026-12-08 – M5A: account and payer masking; Flutter capture and review (T-510, T-520)
+
+- **Committed and pushed before this work:** `1f2202f` (backend) and `9cc57ee` (docs) on `feature/m5-ocr-ai`, after the owner's real GPay screenshot test.
+- **Masking follow-up (owner's request):** `mask_personal_details` now also replaces, before OCR text is stored:
+  - **Bank account digits:** `XXXXXXXX4321` / `••••4321`, "<bank> Bank 4321" and "A/c no. 4321" become `XXXX[ACCOUNT]`.
+  - **GPay's payer line:** "From: <name> (<bank>)" becomes `From: [PAYER]`.
+  - **Not masked:** amounts, "State Bank of India", "AC Room 1234", and a "From:" followed by a date.
+  - **On the owner's 3 real screenshots:** no account digits, payer name or phone fragments remain; payee, amount and UTR are unchanged.
+- **Flutter (T-510, T-520):**
+  - **New packages:** `image_picker` 1.2.4, `receive_sharing_intent` 1.9.0, `desktop_drop` 0.8.4 and `pasteboard` 0.6.2. `desktop_drop` 0.9 needs `cross_file` 0.4, while `file_picker` 13 (already used) needs 0.3, so the 0.8 line it is.
+  - `features/receipts/data`:
+    - `ReceiptsApi`: upload, get, image, reprocess, confirm.
+    - `ReceiptImageSource`: camera and photo picker on Android; file dialog, clipboard and dropped files on Windows. Tests replace it.
+    - `prepareForUpload`: JPEG and PNG as they are; BMP (the Windows clipboard gives one), WebP and GIF converted to PNG with the Flutter engine; over 10 MB refused.
+    - `SharedImageSource` for Android shares.
+  - **Scan screen** (`/home/transactions/scan`, Transactions → Scan receipt):
+    - Android: Take photo, Choose from gallery.
+    - Windows: drop zone, Choose image, Paste image (Ctrl+V).
+    - After the upload it asks every second, for up to 30 s, until the receipt is read.
+    - When reading fails: Try again (reprocess) or Enter details yourself. When it is slow: Check again. A duplicate file uses the first scan; an already saved receipt links to its transaction.
+  - **Review** (`/home/receipts/:id`): the transaction form in receipt mode.
+    - It is pre-filled (total or amount, date, merchant or payee; payment method UPI for screenshots) and shows the image and warnings.
+    - A failed or pending payment is shown but its amount is not filled in.
+    - "Read the receipt again" in the app bar; Save calls `confirm`.
+  - **Android share:** `singleTask` launch mode and an `image/*` SEND intent filter. An app-wide listener keeps the latest shared image until the signed-in area opens it in the scanner.
+- **Found by the tests and fixed:**
+  - The image request started before the preview listened, so a failed image load counted as an unhandled error. It now uses `..ignore()`; the preview still gets the error.
+  - "Read the receipt again" waited without asking the server to read again. It now calls `reprocess` first.
+- **Verification:**
+  - Backend: receipt tests 85 passed; `ruff` and `mypy --strict` clean.
+  - App: `flutter analyze` clean, `dart format` clean, `flutter test` 207 passed, including 18 new receipt tests and the scan and review screens in the large-text accessibility check.
+- **Native builds:**
+  - **Windows:** `flutter build windows --debug` built in 66 s, with no compiler warnings.
+  - **Android:** `flutter build apk --debug` first failed: `receive_sharing_intent` 1.9.0 must be compiled against Android 37, and Flutter's default is 36. `android/app/build.gradle.kts` now sets `compileSdk = 37` (platform `android-37.0` was already installed); `minSdk` and `targetSdk` are unchanged. The build then passed.
+  - **Known issue:** `desktop_drop` 0.8.4 still applies the Kotlin Gradle Plugin, and Flutter warns that future versions will refuse such plugins. Move to `desktop_drop` 0.9 once `file_picker` accepts `cross_file` 0.4, or replace it.
+  - The idle Gradle daemon was stopped afterwards.
+- **Not done yet:** the owner's device test, on the Android emulator or a phone and on Windows, with real paper receipts and UPI screenshots. Not committed yet.
