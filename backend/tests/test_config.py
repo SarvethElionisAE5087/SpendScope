@@ -26,7 +26,9 @@ class ExplicitSettings(Settings):
 
 
 def make_settings(**overrides: Any) -> Settings:
-    values = {"database_url": DB_URL, "jwt_secret": PLACEHOLDER_JWT_SECRET, **overrides}
+    # Production also requires an encrypted database connection (T-404).
+    url = DB_URL + "?sslmode=require" if overrides.get("environment") == "production" else DB_URL
+    values = {"database_url": url, "jwt_secret": PLACEHOLDER_JWT_SECRET, **overrides}
     return ExplicitSettings(**values)
 
 

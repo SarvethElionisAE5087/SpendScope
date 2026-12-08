@@ -1,0 +1,11 @@
+# Keep local state, caches, tests and secrets out of the image.
+.venv/
+**/__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+tests/
+requirements-dev.txt
+**/.env
+**/.env.*
+*.log

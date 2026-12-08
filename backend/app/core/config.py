@@ -7,8 +7,9 @@ if settings are ever printed or logged (docs/SECURITY.md §6).
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
+from urllib.parse import parse_qs, urlsplit
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> repository root, where .env and .env.example live.
@@ -18,6 +19,11 @@ ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 PLACEHOLDER_JWT_SECRET = "replace_with_a_long_random_secret"  # noqa: S105
 MIN_JWT_SECRET_BYTES = 32
 DATABASE_URL_PREFIX = "postgresql+psycopg://"
+
+
+def _requires_tls(url: SecretStr) -> bool:
+    query = parse_qs(urlsplit(url.get_secret_value()).query)
+    return query.get("sslmode", [""])[0] in {"require", "verify-ca", "verify-full"}
 
 
 class Settings(BaseSettings):
@@ -33,6 +39,10 @@ class Settings(BaseSettings):
     database_url: SecretStr
     test_database_url: SecretStr | None = None
     jwt_secret: SecretStr
+    # Reverse proxies in front of the API that append the client's address to
+    # X-Forwarded-For (T-404). 0: clients connect directly. 1: one proxy, such as
+    # Azure Container Apps ingress; the client is the last address it appended.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=3)
 
     @field_validator("database_url", "test_database_url")
     @classmethod
@@ -43,6 +53,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _refuse_unsafe_secrets_outside_development(self) -> Self:
+        if self.environment == "production" and not _requires_tls(self.database_url):
+            raise ValueError(
+                "DATABASE_URL must require TLS in production (add ?sslmode=require or verify-full)"
+            )
         if self.environment != "development":
             secret = self.jwt_secret.get_secret_value()
             if secret == PLACEHOLDER_JWT_SECRET or len(secret.encode()) < MIN_JWT_SECRET_BYTES:
