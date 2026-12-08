@@ -146,7 +146,7 @@ Implemented (T-205, `backend/tests/test_isolation.py`): a second user tries the 
 - **Dates:** valid ISO dates; ranges capped (for example, analytics range ≤ 5 years, exports ≤ 5 years).
 - **Text:** strip whitespace, enforce maximum lengths, reject control characters; stored as-is and escaped at output (Flutter renders as text, not HTML).
 - **Pagination:** `limit` ≤ 200; cursors are signed/encoded server values and validated.
-- **Files:** size ≤ 10 MB; content type from magic bytes, not the extension; allow JPEG, PNG, (Phase 2+) PDF; re-encode images with Pillow to strip EXIF metadata (including GPS location) and malformed payloads; random storage names.
+- **Files:** size ≤ 10 MB; content type from magic bytes, not the extension; allow JPEG and PNG (PDF bills later); re-encode images with Pillow to strip EXIF metadata (including GPS location) and malformed payloads; random storage names. **Implemented (T-508, `app/utils/images.py`):** the format must match the magic bytes; images over 40 megapixels are refused before decoding (decompression bombs); the stored copy is upright and carries no EXIF, comments, colour profile or bytes appended after the image. Storage keys are checked so no key can reach outside the store's folder (`app/integrations/storage.py`).
 - **CSV exports:** escape cells beginning with `=`, `+`, `-`, `@`, tab or carriage return to prevent spreadsheet formula injection.
 - **SQL:** only SQLAlchemy expressions/bound parameters; no string-built SQL.
 - **Client-side validation** in Flutter improves UX but is never trusted.
@@ -164,7 +164,7 @@ Implemented (T-205, `backend/tests/test_isolation.py`): a second user tries the 
   - **Client IP:** taken from the connection. Behind a reverse proxy, run Uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy address>`; `X-Forwarded-For` is never read directly.
   - **Not yet implemented:** the password reset, assistant and general per-user limits (with their features), and a per-IP cap on failed logins across many emails (credential stuffing).
 - **CORS:** not needed for native apps; keep disabled in production. Enable only for `localhost` during development if a web tool needs it.
-- **Body size limits:** 1 MB JSON, 10 MB uploads.
+- **Body size limits:** 1 MB JSON, 10 MB uploads. **Implemented (T-508, `app/core/body_limit.py`):** 1 MiB for every request, and a 10 MiB image plus 64 KiB of multipart overhead for `POST /receipts`. A larger declared `Content-Length` is refused before the body is read; a body sent without a length is counted as it arrives. Both answer `413 file_too_large`.
 - **Security headers:** `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on authenticated responses, `Referrer-Policy: no-referrer`.
 - **Error handling:** generic messages; no stack traces, SQL, or internal IDs in responses. `request_id` for support.
 - **OpenAPI docs** (`/docs`, `/redoc`) disabled or protected in production.

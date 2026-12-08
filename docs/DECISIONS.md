@@ -41,6 +41,7 @@ Changing an approved decision needs a new entry (or a dated update to the entry)
 | D-17 | Savings contributions (approved 2026-12-02) | Separate `goal_contributions` table in the MVP. | Saving does not distort spending analytics; accounts/transfers (F-42) come later. Alternative considered: model savings as transfers. |
 | D-24 | Deleting a category that is in use (approved 2026-12-04) | Refuse with `409 category_in_use` and suggest archiving; never archive automatically. "In use" means it has sub-categories, transactions or budgets. | The user stays in control of what changes; archiving keeps history and hides the category from pickers. Alternative considered: archive automatically on delete (the earlier PRD FR-05 wording). |
 | D-25 | Sub-category depth (approved 2026-12-04) | One level: a sub-category's parent is a top-level category of the same kind. | Category totals and budget roll-ups never count an amount twice, and pickers stay simple. Alternative considered: any depth. |
+| D-09 | OCR provider (approved 2026-12-08) | **Tesseract on our own server**, behind the `OcrProvider` interface. Images only (JPEG, PNG) at first; PDF bills later. | Free; receipt images and their text never leave our server, so no extra consent or Privacy Notice change. Good on UPI screenshots, weaker on crumpled paper receipts; every result is reviewed by the user before it is saved. A cloud provider (for example Azure Document Intelligence) can be added later behind the same interface, with the separate `cloud_ocr_enabled` opt-in. Alternatives considered: Azure Document Intelligence, on-device OCR (ML Kit and Windows OCR). |
 | D-12 | Hosting | Azure for Students, **Central India** (approved 2026-12-06): Container Apps for the API and the scheduled jobs; Azure Database for PostgreSQL Flexible Server, PostgreSQL 18, Burstable B1ms, 35-day backups; Log Analytics with 90-day retention. DigitalOcean Bangalore (BLR1) is the paid path for external users. | Data stays in India (D-15); managed backups and HTTPS; free to start for a student; the same container runs on both providers. See docs/DEPLOYMENT.md. |
 
 ## 2. Approved directions with recommended details
@@ -60,13 +61,12 @@ None at present. D-08, D-13, D-14, D-16 and D-17 were approved on 2026-12-02 and
 
 ## 5. Deferred decisions
 
-No external provider is selected yet. Code must go through provider-independent interfaces so any provider can be plugged in later, and development uses console or fake implementations.
+The AI and email providers are not selected yet (D-09 OCR and D-12 hosting were decided and moved to §1). Code must go through provider-independent interfaces so any provider can be plugged in later, and development uses console or fake implementations.
 
 | ID | Decision | Interface kept | Development stand-in | Decide by |
 |---|---|---|---|---|
-| D-10 | AI / LLM provider | `LlmClient` (chat with tool calling, token usage reporting) | Fake client returning scripted answers | Start of M8 (AI assistant) |
-| D-09 | OCR provider | `OcrProvider.extract(image) -> OcrResult` (raw text, fields, confidence) | Fake provider with fixture receipts | Start of M6 (receipts) |
-| D-11 | Email provider | `EmailSender.send(message)` behind the `email_outbox` table | `ConsoleEmailSender` (logs to console) | Start of M5 (email) |
+| D-10 | AI / LLM provider | `LlmClient` (chat with tool calling, token usage reporting) | Fake client returning scripted answers | Start of the AI assistant (M5B) |
+| D-11 | Email provider | `EmailSender.send(message)` behind the `email_outbox` table | `ConsoleEmailSender` (logs to console) | Start of M6 (email) |
 
 Criteria to use when these are decided: data-processing terms (no training on customer data, data location, retention), cost per user, accuracy for Indian receipts and formats (India is the primary market, D-15), and how easy it is to swap the provider later.
 
@@ -87,3 +87,4 @@ Criteria to use when these are decided: data-processing terms (no training on cu
 | 2026-12-02 | Product owner approved the previously proposed D-08, D-13, D-14, D-16 and D-17 unchanged. |
 | 2026-12-04 | Product owner approved D-24 (an in-use category cannot be deleted; archive instead) and D-25 (one level of sub-categories), both as implemented in T-201. PRD FR-05 aligned with D-24. |
 | 2026-12-06 | Product owner approved D-12: Azure for Students (Central India) for the first deployment, DigitalOcean BLR1 as the paid production path. |
+| 2026-12-08 | Product owner approved D-09: Tesseract on our own server for receipt scanning, images only at first. Receipts and the AI assistant move up to M5 (M5A, M5B); automation and email become M6. |

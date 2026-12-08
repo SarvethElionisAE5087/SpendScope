@@ -21,7 +21,8 @@
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
 - M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
 - M4: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (`fa40d56`, `cdd166c`, `7f1d356`); T-405 and T-406 (`2ff06a4`, `07a6e5a`); MSIX tool, T-403 and T-408 (`99a4a43`, `43349aa`). Merged into `main` (`1940481`) and pushed on 2026-12-08, after the signed Android bundle was verified.
-- T-404 hosting scaffolding on `feature/t404-hosting`: backend (`bcd715a`), then the docs; merged into `main` on 2026-12-08. The live Azure deployment waits until after M5, so M5's new migrations are built and tested locally first (owner's decision, 2026-12-08).
+- T-404 hosting scaffolding: backend (`bcd715a`) and docs (`ccf3580`), merged into `main` (`ed3b0fa`) and pushed on 2026-12-08. The live Azure deployment waits until after M5, so M5's new migrations are built and tested locally first (owner's decision, 2026-12-08).
+- M5A (receipt scanning) on `feature/m5-ocr-ai`, branched from `main` at `ed3b0fa`: T-508 done.
 
 ### Pending
 
@@ -601,3 +602,24 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - `alembic upgrade head --sql` runs all migrations up to `0009`.
   - A `DATABASE_URL` without TLS is refused.
 - **Verification:** `pytest` 670 passed; `ruff` (check and format) and `mypy --strict` (115 files) clean. `Deploy-Api.ps1` and all PowerShell blocks in DEPLOYMENT.md parse in Windows PowerShell 5.1. Nothing was run against Azure: `az` and Docker are not installed, and creating resources is the owner's step.
+
+## 2026-12-08 – M5A started: receipt upload and private storage (T-508)
+
+- **Merges:** T-404 committed as `bcd715a` (backend) and `ccf3580` (docs), pushed with `feature/m4-release`, merged into `main` (`ed3b0fa`) and pushed. `feature/m5-ocr-ai` was created from it. A first `git merge -F -` failed (`git merge` cannot read the message from standard input), so the branch briefly started from the old `main`; it was reset to `ed3b0fa` before any work.
+- **Owner's decisions:**
+  - D-09: **Tesseract on our own server**, images only (JPEG, PNG) at first.
+  - Receipts (M5A) and the AI assistant (M5B) move up to M5; automation and email (with the public release gate T-505) become M6.
+  - The Azure deployment waits until M5 is built and its migrations are tested locally.
+- **New dependencies:** `pillow` 13.0.0 (check images and re-encode them without metadata) and `python-multipart` 0.0.34 (FastAPI file uploads). Neither has dependencies of its own.
+- **T-508:**
+  - **Table:** migration `0010` creates `receipts` (DATABASE.md §4.12). Same-owner foreign key to `transactions`; `UNIQUE (transaction_id)`; `UNIQUE (user_id, sha256)`, so the same file uploaded twice is one receipt and retries are safe.
+  - **API:** `POST /receipts` (`202`, or `200` with `duplicate: true`), `GET /receipts`, `GET /receipts/{id}`, `GET /receipts/{id}/image` (`no-store`, `nosniff`), `DELETE /receipts/{id}`.
+  - **Images (`app/utils/images.py`):** the type comes from the magic bytes and must match the decoded format. Over 40 megapixels is refused before decoding. The stored copy is turned upright and re-encoded without EXIF (GPS), comments, colour profile or appended bytes, with the longer side capped at 3000 px.
+  - **Storage (`app/integrations/storage.py`):** `FileStore` interface and a local store with atomic writes and checked keys, under `receipts/<user id>/<receipt id>.<ext>` in `FILE_STORE_DIR` (default `backend/var/files`, git-ignored).
+  - **Deletion:** images go with the receipt (at once), with a deleted transaction when it is erased after 30 days, and with the account at its purge. Files are removed only after the database commit; a failure is logged, not raised.
+  - **Export:** the data export includes receipts, without the storage path.
+  - **Body size limits (SECURITY.md §8, promised but missing until now):** `app/core/body_limit.py`. It allows 1 MiB per request and 10 MiB + 64 KiB for uploads, checks the declared length, and counts bodies sent without one.
+    - **Found while testing:** FastAPI turns any error raised while it reads a body into a generic 400. The counter therefore raises an `HTTPException(413)`, which FastAPI passes through.
+- **Database:** migration `0010` applied to the local development database (`alembic current`: `0010 (head)`); the test suite also checks that it can be reversed and reapplied.
+- **Verification:** `pytest` 723 passed (53 new: images, storage, body limits, the receipts API, purges, the export, isolation for the three receipt routes); `ruff` and `mypy --strict` (129 files) clean.
+- **Next (T-509, T-519):** the `OcrProvider` interface with Tesseract, the receipt and UPI parsers, processing after upload, and `POST /receipts/{id}/confirm`. Tesseract is not installed on this computer yet.

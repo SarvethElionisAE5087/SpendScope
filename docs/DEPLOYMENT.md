@@ -203,6 +203,11 @@ These are required before anyone outside the team signs up:
 - [ ] A database login for the API that owns only the `spendscope` database, instead of the server admin `spendscope_admin`. A leaked `DATABASE_URL` then exposes one database, not the whole server.
 - [ ] Email verification and password reset (T-505, D-21) before public release.
 
+Before deploying receipt scanning (M5A), because a container's own disk is lost on every restart and scale to zero:
+- [ ] Mount an Azure Files share into `spendscope-api` **and** `spendscope-purge` (the purge deletes images too), and set `FILE_STORE_DIR` to the mount path in both. Locally the images are in `backend/var/files` (git-ignored).
+- [ ] If the share keeps deleted files (soft delete) or snapshots, keep them at most 35 days, as Privacy Notice §6 promises for backups.
+- [ ] The image includes Tesseract (added with T-509); check that 0.5 GiB of memory is enough for OCR on a real receipt, otherwise give the API 1 GiB.
+
 ## 8. Paid production path: DigitalOcean Bangalore (BLR1)
 
 When SpendScope opens to external users and needs a plan that does not expire with student credit, move to DigitalOcean in Bangalore:

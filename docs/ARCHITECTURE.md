@@ -311,7 +311,9 @@ Provider options (decision deferred, see [DECISIONS.md §5](DECISIONS.md#5-defer
 | LLM with vision | Strong field extraction and categorisation in one call | Cost, same privacy concern as cloud OCR |
 | On-device Google ML Kit | Free, private, fast | Android only (no Windows), raw text only |
 
-No OCR provider is selected yet (D-09, deferred). The code depends only on the `OcrProvider` interface, with a fake provider for development and tests; the table above is input for the later choice. OCR results are never saved without user confirmation.
+**Chosen (D-09, 2026-12-08): Tesseract on our own server**, images only (JPEG, PNG) at first. The code depends only on the `OcrProvider` interface, with a fake provider for tests, so a cloud provider can be added later with the separate `cloud_ocr_enabled` opt-in. OCR results are never saved without user confirmation.
+
+**Built so far (T-508, 2026-12-08):** steps 2–4 of the flow above, with PNG kept as PNG (screenshots stay sharp) and images re-encoded without metadata; the same file uploaded twice returns the first receipt. Receipts wait as `pending` until OCR (T-509) is added.
 
 ## 10. Email integration (Phase 2)
 
@@ -335,7 +337,7 @@ No OCR provider is selected yet (D-09, deferred). The code depends only on the `
 |---|---|
 | Local development | Uvicorn on Windows, local PostgreSQL (or Docker later), `ConsoleEmailSender`, fake LLM/OCR providers. |
 | Testing | Pytest against a dedicated PostgreSQL test database, run in GitHub Actions later. |
-| Production (D-12, docs/DEPLOYMENT.md) | Azure Central India. One Container App runs the API (`backend/Dockerfile`, one replica, HTTPS ingress); Container Apps jobs run the migrations (manual) and the nightly purge (scheduled). Azure Database for PostgreSQL Flexible Server 18 keeps 35-day backups; Log Analytics keeps logs 90 days. Object storage for receipts and reports comes with M6/M7. DigitalOcean BLR1 is the paid path. |
+| Production (D-12, docs/DEPLOYMENT.md) | Azure Central India. One Container App runs the API (`backend/Dockerfile`, one replica, HTTPS ingress); Container Apps jobs run the migrations (manual) and the nightly purge (scheduled). Azure Database for PostgreSQL Flexible Server 18 keeps 35-day backups; Log Analytics keeps logs 90 days. Persistent storage for receipt images (M5A) and reports (M7) is needed before they are deployed (DEPLOYMENT.md §7). DigitalOcean BLR1 is the paid path. |
 
 ## 13. Decisions requiring approval
 
@@ -351,10 +353,10 @@ The full record with reasons is in [DECISIONS.md](DECISIONS.md). Summary after t
 | D-06 | Password hashing | Argon2id | Approved |
 | D-07 | Flutter state management | Riverpod | Approved |
 | D-08 | Background jobs | Separate `python -m app.jobs` process, PostgreSQL as the queue | Approved (2026-12-02) |
-| D-09 | OCR provider | Not selected; `OcrProvider` interface | Deferred |
+| D-09 | OCR provider | Tesseract on our own server, behind `OcrProvider`; images only at first | Approved (2026-12-08) |
 | D-10 | LLM provider | Not selected; `LlmClient` interface | Deferred |
 | D-11 | Email provider | Not selected; `EmailSender` interface + outbox | Deferred |
-| D-12 | Hosting | Not selected; environment-only configuration, `FileStore` interface | Deferred |
+| D-12 | Hosting | Azure for Students, Central India (docs/DEPLOYMENT.md); `FileStore` interface for files | Approved (2026-12-06) |
 | D-13 | Test database | Real PostgreSQL | Approved (2026-12-02) |
 | D-14 | MVP scope | PRD §4A | Approved (2026-12-02) |
 | D-15 | Primary market | India; INR, en-IN, Asia/Kolkata defaults, configurable per user | Approved (2026-12-02) |

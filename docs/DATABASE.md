@@ -343,9 +343,9 @@ Goal progress = `SUM(amount)` of non-deleted contributions. Contributions are se
 | user_id | uuid | no | FK |
 | transaction_id | uuid | yes | composite FK; `UNIQUE` (one receipt per transaction in Phase 2) |
 | storage_key | varchar(255) | no | path in FileStore, never a public URL |
-| content_type | varchar(50) | no | `image/jpeg`, `image/png`, `application/pdf` |
-| file_size_bytes | int | no | |
-| sha256 | char(64) | no | duplicate detection per user |
+| content_type | varchar(50) | no | `image/jpeg`, `image/png` (PDF bills later, with a migration widening the check) |
+| file_size_bytes | int | no | of the stored (re-encoded) image |
+| sha256 | char(64) | no | of the file as uploaded; `UNIQUE (user_id, sha256)`: the same file again is the same receipt |
 | kind | varchar(15) | no | `receipt` or `upi_screenshot` (GPay, PhonePe, Paytm, BHIM) |
 | status | varchar(12) | no | `pending`, `processing`, `processed`, `failed`, `confirmed` |
 | ocr_provider | varchar(30) | yes | |
@@ -355,7 +355,7 @@ Goal progress = `SUM(amount)` of non-deleted contributions. Contributions are se
 | processed_at | timestamptz | yes | |
 | upi_reference | varchar(35) | yes | UTR from a UPI screenshot; partial index `(user_id, upi_reference)` for duplicate warnings (not unique: the user decides) |
 
-For a UPI screenshot, `extracted` holds `{payee_name, amount, paid_at, upi_reference, payment_app, payment_status}`. UPI IDs and phone numbers are not stored as fields, and `ocr_raw_text` is saved with them masked. A transaction's `receipt_id` in the API is read from `receipts.transaction_id`, so the link is stored once. Receipt images are deleted with the receipt or the account.
+For a UPI screenshot, `extracted` holds `{payee_name, amount, paid_at, upi_reference, payment_app, payment_status}`. UPI IDs and phone numbers are not stored as fields, and `ocr_raw_text` is saved with them masked. A transaction's `receipt_id` in the API is read from `receipts.transaction_id`, so the link is stored once. Receipt images are deleted with the receipt or the account. When a deleted transaction is erased after 30 days, its receipt row and image are erased first (the foreign key does not cascade). Built in migration `0010` (T-508), with indexes `(user_id, created_at)` and the partial `(user_id, upi_reference)`.
 
 ### 4.13 notification_preferences (1:1 with users)
 

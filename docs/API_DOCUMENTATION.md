@@ -182,13 +182,13 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| POST | `/receipts` | 2 | Upload image (`multipart/form-data`, field `file`) → `202` |
-| GET | `/receipts` | 2 | List |
-| GET | `/receipts/{id}` | 2 | Status and extracted fields |
-| GET | `/receipts/{id}/image` | 2 | Stream image (auth required, no public URLs) |
+| POST | `/receipts` | 2 | Upload image (`multipart/form-data`, field `file`, optional `kind`) → `202`, or `200` for a file uploaded before (built, T-508) |
+| GET | `/receipts` | 2 | List, newest first, `?limit=` 1–100 (built, T-508) |
+| GET | `/receipts/{id}` | 2 | Status and extracted fields (built, T-508) |
+| GET | `/receipts/{id}/image` | 2 | The stored image (auth required, no public URLs, `Cache-Control: no-store`; built, T-508) |
 | POST | `/receipts/{id}/confirm` | 2 | Create transaction from reviewed fields |
 | POST | `/receipts/{id}/reprocess` | 2 | Retry OCR |
-| DELETE | `/receipts/{id}` | 2 | Delete receipt and file |
+| DELETE | `/receipts/{id}` | 2 | Delete receipt and file at once; a linked transaction is kept (built, T-508) |
 | PATCH | `/users/me/profile` `{ "cloud_ocr_enabled": true }` | 2 | Separate opt-in before any image goes to a cloud OCR provider; records consent time |
 
 ### AI assistant (Phase 2)
@@ -667,13 +667,40 @@ Content-Disposition: form-data; name="file"; filename="receipt.jpg"
 Content-Type: image/jpeg
 
 <binary>
+------X
+Content-Disposition: form-data; name="kind"
+
+receipt
 ------X--
 ```
 
 ```http
 HTTP/1.1 202 Accepted
-{ "id": "0193a1f0-6666-7abc-8def-0011223344aa", "status": "pending" }
 ```
+
+```json
+{
+  "id": "0193a1f0-6666-7abc-8def-0011223344aa",
+  "kind": "receipt",
+  "status": "pending",
+  "content_type": "image/jpeg",
+  "file_size_bytes": 284311,
+  "extracted": null,
+  "failure_reason": null,
+  "transaction_id": null,
+  "created_at": "2026-12-08T09:12:44Z",
+  "processed_at": null,
+  "duplicate": false
+}
+```
+
+Built in T-508 (2026-12-08):
+- **File:** JPEG or PNG only, at most 10 MB. The type is read from the file's first bytes, not its name or the part's `Content-Type`. The server decodes the image, turns it upright by its EXIF orientation, and stores a fresh copy without any metadata (no EXIF or GPS position, comments or colour profile). PNG stays PNG, so screenshots stay sharp. The longer side is capped at 3000 px.
+- **`kind`:** `receipt` (default) or `upi_screenshot`.
+- **Same file again:** `200` with the first receipt and `"duplicate": true`. No second receipt is created, so retrying an upload is safe without an `Idempotency-Key`.
+- **Errors:** `413 file_too_large` (over 10 MB; any request body over the limits in SECURITY.md §8 gets the same answer); `422` with `field: file` and code `unsupported_file_type`, `invalid_image` (cannot be decoded) or `image_too_large` (over 40 megapixels); `422 validation_error` for a missing file or an unknown `kind`.
+- **Not returned:** the owner, the storage path, the file hash and the raw OCR text.
+- A new receipt stays `pending` until OCR is added (T-509).
 
 ```http
 GET /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa
@@ -740,7 +767,7 @@ PATCH /api/v1/notifications/preferences
 
 ### 3.15 Scope: receipt and UPI screenshot scanning, AI chatbot (Phase 2)
 
-Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both before they are built. Milestones M6 and M8 in FEATURE_BACKLOG.md.
+Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both before they are built. Milestone M5 in FEATURE_BACKLOG.md (M5A receipts, M5B AI assistant).
 
 **Receipt and UPI screenshot scanning (F-20, F-21; T-508 – T-510, T-519 – T-521)**
 

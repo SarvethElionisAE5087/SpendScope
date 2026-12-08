@@ -8,7 +8,7 @@ The drafts [PRIVACY_NOTICE.md](PRIVACY_NOTICE.md) and [TERMS_OF_USE.md](TERMS_OF
 - [x] Grievance Officer: Mugesh M; response within 30 days.
 - [ ] **Contact email:** the documents use `privacy@spendscope.app` as the owner asked. Before publishing, make sure you control that address (domain `spendscope.app`). Otherwise privacy requests could reach someone else. To change it, edit `docs/legal/PRIVACY_NOTICE.md` and `docs/legal/TERMS_OF_USE.md`, then copy both to `frontend/spendscope_app/assets/legal/` (a test checks the copies match).
 - [x] Jurisdiction: Chennai, Tamil Nadu (Terms §11).
-- [x] **Hosting (T-404, D-12):** Privacy Notice §4–§6 now name Microsoft Azure, the Central India region and 35-day backups. Publish them only once the deployment in docs/DEPLOYMENT.md matches. Add the email provider to §4 when email starts (M5).
+- [x] **Hosting (T-404, D-12):** Privacy Notice §4–§6 now name Microsoft Azure, the Central India region and 35-day backups. Publish them only once the deployment in docs/DEPLOYMENT.md matches. Add the email provider to §4 when email starts (M6).
 
 ## 2. Confirm with a lawyer
 
