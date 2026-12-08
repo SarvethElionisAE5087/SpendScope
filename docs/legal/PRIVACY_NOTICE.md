@@ -1,6 +1,6 @@
 # SpendScope Privacy Notice
 
-Version 2026-12 · Last updated 5 December 2026. Written for India's Digital Personal Data Protection Act, 2023 (the "DPDP Act").
+Version 2026-12 · Last updated 6 December 2026. Written for India's Digital Personal Data Protection Act, 2023 (the "DPDP Act").
 
 ## In short
 
@@ -55,11 +55,15 @@ These features are planned and are not yet available. They will stay off until y
 
 ## 4. Who we share data with
 
-We share personal data only with service providers who process it for us under contract, and only for the purposes above. They will include hosting and database storage, email delivery and, if you turn them on, the receipt scanning and AI providers. Before any service provider receives your data, we will name it here, with what it receives. At present no outside service provider receives your data. We may also disclose data when Indian law requires it.
+We share personal data only with service providers who process it for us under contract, and only for the purposes above. Today there is one:
+
+- **Microsoft Azure** hosts the SpendScope server, the database with its backups, and the technical records, in Azure's Central India region. It processes them only to provide that service to us, under its data processing terms.
+
+Before any other service provider receives your data (for example for email, or for receipt scanning and the AI assistant if you turn them on), we will name it here, with what it receives. We may also disclose data when Indian law requires it.
 
 ## 5. Where your data is stored
 
-SpendScope is still in testing and is not yet hosted on a public server. Before it is opened to anyone outside the testing team, we will state here which country your data is stored in. If any of it is ever processed outside India, we will do so only where the DPDP Act allows it.
+Your data is stored in India, in Microsoft Azure's Central India region (Pune, Maharashtra). If any of it is ever processed outside India, we will update this notice first and do so only where the DPDP Act allows it.
 
 ## 6. How long we keep it
 
@@ -71,7 +75,7 @@ SpendScope is still in testing and is not yet hosted on a public server. Before 
 | AI conversations (when available) | 180 days, or less if you delete them |
 | Technical records | 90 days |
 | Data exports you download | Created on request and not kept by us |
-| Backups | We do not keep separate backups yet. When we do, backups will be overwritten within 35 days, so deleted data also disappears from them. |
+| Backups | Made automatically by our database service and kept for 35 days, so deleted data also disappears from them within 35 days |
 
 ## 7. Deleting your account (and changing your mind)
 

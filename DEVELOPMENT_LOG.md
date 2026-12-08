@@ -20,7 +20,8 @@
 - M1, merged into `main` on 2026-12-02 and verified on the Android emulator: `users` table, migration `0001_users` and the test user factory (commit `edbbf4b`). T-101 account tables (`ef33cf4`), T-102 password hashing with the common-password list (`f6b853b`), T-103/T-104 authentication endpoints and route protection (`edfbfa2`), the consent record (migration `0003`, `26bfd36`), T-105 rate limiting (`ff0919f`), T-106 `/users/me` and profile endpoints (`f8a8308`), T-107 default categories (migration `0004`, `4a88c6e`), and T-108 – T-110 Flutter sign-in, onboarding and change password (`d593b73`) are done.
 - M2 on `feature/m2-tracking`: the form-error fix (`e2675ae`), T-201 categories and T-202 income sources (migration `0005`, `745c3a9`), and T-203 transactions table (migration `0006`, `8e85a18`), T-204 transactions API (`33ee4d0`), T-205 isolation tests (`4ceadea`), and T-012 with the M2 screens (`e1cb080`). M2 was checked on Android and Windows and merged into `main` on 2026-12-04.
 - M3 complete (T-301 – T-306), verified on Android and Windows, merged into `main` (`5236c7a`).
-- M4 on `feature/m4-release`: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (`fa40d56`, `cdd166c`, `7f1d356`); T-405 and T-406 (`2ff06a4`, `07a6e5a`); MSIX tool, T-403 and T-408 (not yet committed).
+- M4: T-304, T-401, T-402 backend (`1bfb8c8`), Phase 2 scope docs (`79c67db`); T-401/T-402 Flutter screens (`8f4c9ec`); T-409 drafts (`5da221a`); 18+ confirmation, deleted-item purge, filled-in documents and T-407 screens (`fa40d56`, `cdd166c`, `7f1d356`); T-405 and T-406 (`2ff06a4`, `07a6e5a`); MSIX tool, T-403 and T-408 (`99a4a43`, `43349aa`). Merged into `main` (`1940481`) and pushed on 2026-12-08, after the signed Android bundle was verified.
+- T-404 hosting scaffolding on `feature/t404-hosting`: backend (`bcd715a`), then the docs; merged into `main` on 2026-12-08. The live Azure deployment waits until after M5, so M5's new migrations are built and tested locally first (owner's decision, 2026-12-08).
 
 ### Pending
 
@@ -561,3 +562,42 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Verification:**
   - Backend: `pytest` 661 passed; `ruff` and `mypy --strict` (113 files) clean.
   - App: `flutter analyze` clean; `flutter test` 187 passed.
+
+## 2026-12-06 – T-404 hosting (D-12 approved), signed bundle still blocked
+
+- **Signed Android bundle:** `android/key.properties`, last saved at 21:30, still has empty `storePassword` and `keyPassword`, checked by length only. Gradle's error: "Failed to read key upload … password was incorrect". The bundle, and the merge of `feature/m4-release` into `main` that waits on it, are on hold. `feature/t404-hosting` was branched from the tip of `feature/m4-release`, so it already contains all of M4.
+- **Cleanup:** the previous session's backend shell had ended. One idle Gradle daemon (from the build) was stopped.
+- **D-12:** Azure for Students, Central India, for the first deployment; DigitalOcean BLR1 as the paid path (docs/DECISIONS.md §1, docs/DEPLOYMENT.md). Azure Flexible Server offers **PostgreSQL 18** (GA since November 2025), the same as development, so no version change is needed.
+- **T-404 code:**
+  - **Container image:** `backend/Dockerfile` (python:3.12-slim, non-root user, one Uvicorn worker, no secrets) and `.dockerignore`. Docker is not installed here, so the first build happens in Azure (`az acr build`).
+  - **Proxy-aware rate limits:** `TRUSTED_PROXY_HOPS` (default 0). Behind Container Apps ingress (1 hop), the rate limits use the address the ingress appended to `X-Forwarded-For`, never one the client sent. Otherwise every request would look like the proxy, and the 3-per-minute registration limit would apply to all users together.
+  - **Database TLS:** in production the settings refuse a `DATABASE_URL` without `sslmode=require` or `verify-full`.
+  - **Tests:** `tests/test_client_ip.py`.
+- **T-404 docs:** docs/DEPLOYMENT.md covers the services, secrets, first deployment with `az` commands, each new version, the checks before external users and the DigitalOcean path:
+  - migrations as a manual job, run before each new API version;
+  - the nightly purge as a scheduled job at 02:00 IST;
+  - 35-day database backups;
+  - Log Analytics retention of 90 days.
+- **Privacy Notice §4–§6:** now names Microsoft Azure, storage in the Central India region (Pune) and 35-day backups (the app's copy is updated too). Publish only once the deployment matches.
+- **Verification:** `pytest` 669 passed; `ruff` and `mypy --strict` (114 files) clean; the Flutter document tests pass.
+
+## 2026-12-08 – Signed bundle verified, M4 merged, T-404 scaffolding completed
+
+- **Signed Android bundle:** the owner saved both passwords in `android/key.properties` (checked by length only, never printed). `flutter build appbundle --release` built `app-release.aab` (52.4 MB) in 155 s. `jarsigner -verify` reports "jar verified". The bundle has one signer, its certificate matches the upload key in the keystore (SHA-256 compared), and it is not the debug key. The certificate is valid until 2054. The warnings (self-signed, no timestamp, JarInputStream) are normal for Android upload keys and bundles. This bundle has no `API_BASE_URL` and was built from the T-404 working tree, so it was a signing check only and is not for upload.
+- **M4 merged:** `feature/m4-release` merged into `main` with `--no-ff` (`1940481`) in a temporary worktree, so the uncommitted T-404 files stayed untouched. The merged tree is identical to `43349aa`. The new commits were scanned for key files and passwords, and `main` was pushed to `origin` (`5236c7a..1940481`). `feature/m4-release` itself was not pushed (still 8 commits ahead of `origin`).
+- **T-404, gaps filled:**
+  - **Purge job logs:** `app/jobs/purge.py` now sets up the API's JSON logging. Before, Python dropped its INFO records, so the "Account purged" audit records never reached the log store. New `tests/test_purge_job.py` fails without the fix.
+  - **Purge job command:** argparse, which the Azure CLI uses, rejects `--args "-m" "app.jobs.purge"` (tested). So the hosted job now runs `python app/jobs/purge.py`, and the Dockerfile sets `PYTHONPATH=/srv/spendscope` so that works. Checked in a copy of the image layout: imports fail without it and succeed with it.
+  - **Deploy-time migrations:** `scripts/Deploy-Api.ps1` refuses uncommitted backend changes and tags the image with the commit. It builds in ACR, runs `spendscope-migrate` and waits for Succeeded, then updates the purge job and only then the API. If the migrations fail, the API keeps its previous version. Dry-run with a fake `az` covered success, a failed migration and a dirty tree.
+  - **docs/DEPLOYMENT.md:**
+    - Secrets are generated into PowerShell variables (never shown, typed or saved), and the API and jobs pull images with managed identities instead of a registry password.
+    - Command fixes from the CLI reference: `firewall-rule create` takes `--server-name`; jobs use `--mi-system-assigned`, the app `--system-assigned`.
+    - New §5 Backups and restore: 35-day point-in-time restore, a restore test that deletes the copy afterwards, and an optional `pg_dump` export through a temporary firewall rule, deleted within 35 days.
+    - New §6 Logs: what is and is not logged, and a Log Analytics query.
+    - New checklist item: a database login for the API that is not the server admin.
+  - **docs/DECISIONS.md:** the D-12 row had a blank line before it, so it was cut off from its table; fixed.
+- **Image layout check (no Docker here):** the files the Dockerfile copies, with production settings and no `.env`:
+  - `app.main` and the purge job import, and the API docs are off.
+  - `alembic upgrade head --sql` runs all migrations up to `0009`.
+  - A `DATABASE_URL` without TLS is refused.
+- **Verification:** `pytest` 670 passed; `ruff` (check and format) and `mypy --strict` (115 files) clean. `Deploy-Api.ps1` and all PowerShell blocks in DEPLOYMENT.md parse in Windows PowerShell 5.1. Nothing was run against Azure: `az` and Docker are not installed, and creating resources is the owner's step.
