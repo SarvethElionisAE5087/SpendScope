@@ -51,8 +51,12 @@ class RateLimitedError(AppError):
     code = "rate_limited"
     title = "Too many requests"
 
-    def __init__(self, retry_after_seconds: int) -> None:
-        super().__init__(f"Too many attempts. Try again in {retry_after_seconds} seconds.")
+    def __init__(
+        self, retry_after_seconds: int, detail: str | None = None, *, code: str | None = None
+    ) -> None:
+        super().__init__(
+            detail or f"Too many attempts. Try again in {retry_after_seconds} seconds.", code=code
+        )
         self.retry_after_seconds = retry_after_seconds
         self.headers = {"Retry-After": str(retry_after_seconds)}
 
@@ -64,6 +68,15 @@ class AuthenticationError(AppError):
     code = "not_authenticated"
     title = "Not authenticated"
     headers = {"WWW-Authenticate": "Bearer"}  # noqa: RUF012  (read-only class constant)
+
+
+class ForbiddenError(AppError):
+    """403: signed in, but this action needs something the user has not given, such as
+    consent to the AI assistant."""
+
+    status_code = 403
+    code = "forbidden"
+    title = "Forbidden"
 
 
 class NotFoundError(AppError):

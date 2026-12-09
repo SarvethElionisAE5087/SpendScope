@@ -69,3 +69,20 @@ def test_secrets_are_masked_when_printed() -> None:
 
     assert "hunter2" not in repr(settings)
     assert PLACEHOLDER_JWT_SECRET not in repr(settings)
+
+
+def test_the_ai_assistant_is_off_unless_configured() -> None:
+    settings = make_settings()
+
+    assert settings.ai_provider == "none"
+    assert settings.ai_daily_question_limit == 30
+    assert str(settings.ai_daily_spend_cap_usd) == "2.00"
+
+
+def test_development_may_use_the_fake_ai_provider() -> None:
+    assert make_settings(ai_provider="fake").ai_provider == "fake"
+
+
+def test_production_refuses_the_fake_ai_provider() -> None:
+    with pytest.raises(ValidationError, match="AI_PROVIDER"):
+        make_settings(environment="production", jwt_secret=STRONG_SECRET, ai_provider="fake")

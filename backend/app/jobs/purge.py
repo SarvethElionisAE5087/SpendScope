@@ -6,6 +6,7 @@
 - Accounts whose deletion grace period has ended, with everything they own.
 - Items deleted in the app (transactions, budgets, goals, contributions, categories,
   income sources) more than 30 days ago.
+- AI conversations idle for 180 days, and AI usage records older than 30 days.
 
 In production it runs nightly as the Container Apps job `spendscope-purge` (T-404,
 docs/DEPLOYMENT.md).
@@ -17,6 +18,7 @@ from app.core.config import get_settings
 from app.core.database import get_session_factory
 from app.core.logging import configure_logging
 from app.services.account_service import purge_deleted_accounts
+from app.services.assistant_service import purge_expired
 from app.services.retention_service import purge_deleted_items
 
 
@@ -27,8 +29,10 @@ def main() -> None:
     with get_session_factory()() as db:
         accounts = purge_deleted_accounts(db)
         items = purge_deleted_items(db)
+        assistant = purge_expired(db)
     sys.stdout.write(
-        f"Purged {accounts} account(s) and {sum(items.values())} deleted item(s)." + chr(10)
+        f"Purged {accounts} account(s), {sum(items.values())} deleted item(s) and "
+        f"{sum(assistant.values())} expired AI record(s)." + chr(10)
     )
 
 

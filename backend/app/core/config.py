@@ -4,6 +4,7 @@ Environment variables take precedence over .env. Secrets are SecretStr so they a
 if settings are ever printed or logged (docs/SECURITY.md §6).
 """
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
@@ -56,6 +57,18 @@ class Settings(BaseSettings):
     tesseract_cmd: str = "tesseract"
     # Tesseract language packs, joined with "+", for example "eng+hin".
     tesseract_languages: str = Field(default="eng", pattern=r"^[a-z_]{3,10}(\+[a-z_]{3,10})*$")
+    # The AI assistant (M5B). The real provider is chosen later (D-10). "fake" answers with a
+    # fixed text, for development only; "none" switches the assistant off.
+    ai_provider: Literal["none", "fake"] = "none"
+    # The one model every question uses (D-26), as the provider names it.
+    ai_model: str = Field(default="fake-small", min_length=1, max_length=60)
+    # Limits (D-29): questions per user per local day, and a spending cap in US$ per UTC day
+    # for all users together. A cap of 0 turns the assistant off for everyone.
+    ai_daily_question_limit: int = Field(default=30, ge=0, le=1000)
+    ai_daily_spend_cap_usd: Decimal = Field(default=Decimal("2.00"), ge=0, le=1000)
+    # The provider's prices in US$ per million tokens, to count spending against the cap.
+    ai_input_usd_per_mtok: Decimal = Field(default=Decimal(0), ge=0, le=1000)
+    ai_output_usd_per_mtok: Decimal = Field(default=Decimal(0), ge=0, le=1000)
 
     @field_validator("database_url", "test_database_url")
     @classmethod
@@ -70,6 +83,8 @@ class Settings(BaseSettings):
             raise ValueError(
                 "DATABASE_URL must require TLS in production (add ?sslmode=require or verify-full)"
             )
+        if self.environment == "production" and self.ai_provider == "fake":
+            raise ValueError("AI_PROVIDER=fake is for development; use none in production")
         if self.environment != "development":
             secret = self.jwt_secret.get_secret_value()
             if secret == PLACEHOLDER_JWT_SECRET or len(secret.encode()) < MIN_JWT_SECRET_BYTES:

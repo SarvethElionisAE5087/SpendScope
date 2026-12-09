@@ -45,6 +45,8 @@ class UserFinancialProfile(TimestampMixin, Base):
     dependents: Mapped[int | None] = mapped_column(SmallInteger)
     # Free text, at most 1000 characters (validated by the API).
     financial_goals_note: Mapped[str | None] = mapped_column(Text)
-    # The AI assistant is opt-in (docs/SECURITY.md §10).
+    # The AI assistant is opt-in (docs/SECURITY.md §10). The version is the AI consent text
+    # the user agreed to (app/core/legal.py); all three are cleared when they turn it off.
     ai_assistant_enabled: Mapped[bool] = mapped_column(server_default=false())
     ai_consent_at: Mapped[datetime | None]
+    ai_consent_version: Mapped[str | None] = mapped_column(String(20))

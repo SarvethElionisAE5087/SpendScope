@@ -18,11 +18,12 @@ from sqlalchemy.orm import Session
 from alembic import command
 from app.core.database import create_db_engine, get_db, get_task_session_factory
 from app.core.rate_limit import auth_rate_limits
-from app.integrations import ocr, storage
+from app.integrations import llm, ocr, storage
 from app.integrations.storage import LocalFileStore
 from app.main import app
 from app.models import User
 from tests.factories import make_user
+from tests.llm_support import ScriptedLlmClient
 from tests.ocr_support import FakeOcrProvider
 from tests.receipt_support import Uploader
 from tests.support import alembic_config, resolve_test_database_url, rollback_session
@@ -50,6 +51,14 @@ def ocr_provider(monkeypatch: pytest.MonkeyPatch) -> FakeOcrProvider:
     provider = FakeOcrProvider()
     monkeypatch.setattr(ocr, "get_ocr_provider", lambda: provider)
     return provider
+
+
+@pytest.fixture(autouse=True)
+def llm_client(monkeypatch: pytest.MonkeyPatch) -> ScriptedLlmClient:
+    """No test reaches an AI provider; queue answers with `.answer(...)` or `.fail()`."""
+    client = ScriptedLlmClient()
+    monkeypatch.setattr(llm, "get_llm_client", lambda: client)
+    return client
 
 
 @pytest.fixture(scope="session")

@@ -19,6 +19,7 @@ from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from app.core.legal import CURRENT_AI_CONSENT_VERSION
 from app.main import app
 from app.models import User
 from tests.auth_support import bearer, sign_in
@@ -72,6 +73,19 @@ class Person:
         response = self.request("POST", f"{API}/receipts", files={"file": ("r.png", png_bytes())})
         assert response.status_code == 202, response.text
         self.receipt_id = str(response.json()["id"])
+        response = self.request(
+            "POST",
+            f"{API}/assistant/consent",
+            json={"enabled": True, "consent_version": CURRENT_AI_CONSENT_VERSION},
+        )
+        assert response.status_code == 200, response.text
+        self.conversation_id = self._create(f"{API}/assistant/conversations")
+        response = self.request(
+            "POST",
+            f"{API}/assistant/conversations/{self.conversation_id}/messages",
+            json={"content": f"{name}'s question"},
+        )
+        assert response.status_code == 201, response.text
 
     def _create(self, url: str, **body: Any) -> str:
         response = self.client.post(url, headers=self.headers, json=body)
@@ -95,6 +109,10 @@ class Person:
             f"{API}/analytics/dashboard?month=2026-12",
             f"{API}/reports/monthly/2026-12",
             f"{API}/receipts",
+            f"{API}/assistant/consent",
+            f"{API}/assistant/usage",
+            f"{API}/assistant/conversations",
+            f"{API}/assistant/conversations/{self.conversation_id}",
         ]
         return {url: self.request("GET", url).json() for url in urls}
 
@@ -178,6 +196,12 @@ PATH_CASES: dict[tuple[str, str], tuple[str, dict[str, Any] | None]] = {
     ("GET", f"{API}/receipts/{{receipt_id}}/image"): ("receipt_id", None),
     ("DELETE", f"{API}/receipts/{{receipt_id}}"): ("receipt_id", None),
     ("POST", f"{API}/receipts/{{receipt_id}}/reprocess"): ("receipt_id", None),
+    ("GET", f"{API}/assistant/conversations/{{conversation_id}}"): ("conversation_id", None),
+    ("DELETE", f"{API}/assistant/conversations/{{conversation_id}}"): ("conversation_id", None),
+    ("POST", f"{API}/assistant/conversations/{{conversation_id}}/messages"): (
+        "conversation_id",
+        {"content": "What did Asha spend?"},
+    ),
     ("POST", f"{API}/receipts/{{receipt_id}}/confirm"): (
         "receipt_id",
         {"type": "income", "amount": "1.00", "occurred_on": "2026-12-01"},
@@ -346,6 +370,7 @@ def test_lists_show_only_the_users_own_data(people: tuple[Person, Person]) -> No
         asha.transaction_id,
         asha.income_id,
         asha.receipt_id,
+        asha.conversation_id,
     }
 
     seen = set()
@@ -354,11 +379,12 @@ def test_lists_show_only_the_users_own_data(people: tuple[Person, Person]) -> No
         f"{API}/income-sources",
         f"{API}/transactions",
         f"{API}/receipts",
+        f"{API}/assistant/conversations",
     ):
         seen |= {item["id"] for item in ravi.request("GET", url).json()["items"]}
 
     assert seen.isdisjoint(asha_ids)
-    assert len(seen) == 7  # Ravi's own seven rows
+    assert len(seen) == 8  # Ravi's own eight rows
     assert (
         ravi.request("GET", f"{API}/users/me").json()["display_name"]
         != asha.snapshot()[f"{API}/users/me"]["display_name"]
