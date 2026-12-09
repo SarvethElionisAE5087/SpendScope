@@ -348,6 +348,11 @@ _BANKING_NAME = re.compile(r"^\W*banking\s*name\s*[:;]?\s*(.*)$", re.IGNORECASE)
 # a ¥ in front of an amount is a rupee sign.
 _YEN_BEFORE_AMOUNT = re.compile(r"¥\s*(?=\d)")
 _INDIAN_UPI_CUES = re.compile(r"paid\s+to|banking\s*name|\bupi\b", re.IGNORECASE)
+# On a UPI screen the ₹ also comes out as % straight before the digits ("%95 sent to").
+# A real percentage follows its number ("5%"), so a % after a digit is left alone.
+_MISREAD_RUPEE_ON_UPI_SCREEN = re.compile(r"¥\s*(?=\d)|(?<![\d.])%(?=\d)")
+# OCR can drop the space after an amount: "₹95sent to <name>".
+_AMOUNT_GLUED_TO_WORD = re.compile(r"\s*(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,2}))?(?=[A-Za-z])")
 # OCR noise around a name: icons read as @ © ® • and the like, a final initial read as $.
 _NAME_EDGE_NOISE = " .,:;-|_~*'\"$@©®•#&%¥!?()[]{}<>^`"
 
@@ -423,15 +428,28 @@ def find_payee(lines: list[str]) -> str | None:
     return None
 
 
+def _amount_after_rupee(line: str) -> Decimal | None:
+    rupee = _RUPEE.search(line)
+    if not rupee:
+        return None
+    rest = line[rupee.end() :]
+    glued = _AMOUNT_GLUED_TO_WORD.match(rest)
+    if glued:
+        return _money(glued.group(1), glued.group(2))
+    found = amounts_in(rest)
+    return found[0] if found else None
+
+
 def find_upi_amount(lines: Iterable[str]) -> Decimal | None:
-    """The amount shown with a rupee sign, or else a line that is only an amount."""
+    """The amount shown with a rupee sign, or else a line that is only an amount.
+
+    The rupee sign comes first because OCR can read GPay's large "₹95" as "295": the
+    smaller "₹95 sent to ..." line further down is the one to trust.
+    """
     lines = list(lines)
     for line in lines:
-        rupee = _RUPEE.search(line)
-        if rupee:
-            found = amounts_in(line[rupee.end() :])
-            if found:
-                return found[0]
+        if (value := _amount_after_rupee(line)) is not None:
+            return value
     for line in lines:
         match = _AMOUNT_ONLY_LINE.match(line)
         if match and (value := _money(match.group(1), match.group(2))) is not None:
@@ -440,7 +458,7 @@ def find_upi_amount(lines: Iterable[str]) -> Decimal | None:
 
 
 def parse_upi_screenshot(text: str, today: date) -> dict[str, Any]:
-    text = rupee_from_yen(text)
+    text = _MISREAD_RUPEE_ON_UPI_SCREEN.sub("₹", text)
     lines = _lines(text)
     amount = find_upi_amount(lines)
     found_date, date_confidence = find_date(text, today)

@@ -355,3 +355,98 @@ def test_masking_keeps_upi_parsing_working() -> None:
     assert fields["payee_name"] == "FRESH MART"
     assert fields["amount"] == "450.00"
     assert fields["upi_reference"] == "534912345678"
+
+
+# GPay's full payment receipt as Tesseract read it on 2026-12-08 (names, digits and IDs
+# invented). The large "₹95" came out as "295" and the ₹ on the timeline as "%", once with
+# the space after the amount lost ("%95sent").
+GPAY_RECEIPT_95 = """\
+To Arjun Mehta
++91 cocee *1234
+295
+@ Completed
+19 Nov 2026, 2:24pm
+() State Bank 4321
+® Payment started
+19 Nov 2026, 2:24pm
+@ 295 was debited
+2:25pm
+® %95sent to Arjun Mehta
+2:25pm
+@ Payment completed
+2:25pm
+UPI transaction ID
+534912345678
+To: Mr Arjun Mehta Kumar
+arjun.m@okaxis on Google Pay
+From: ASHA K (State Bank)
+asha.k@okhdfcbank on Google Pay
+Google transaction ID
+CICAgExampleId
+"""
+
+GPAY_RECEIPT_50 = """\
+To Ravi Kumar
++91 *****5678
+250
+@ Completed
+19 Jun 2026, 7:30pm
+(2) State Bank 4321
+® Payment started
+19 Jun 2026, 7:30pm
+@® %50 was debited
+7:30 pm
+® %50sent to Ravi Kumar
+7:30 pm
+@ Payment completed
+7:30pm
+UPI transaction ID
+634812345678
+To: RAVI KUMAR L
+ravi.k@okicici on Google Pay
+From: ASHA K (State Bank)
+asha.k@okhdfcbank on Google Pay
+"""
+
+
+@pytest.mark.parametrize(
+    ("text", "amount", "payee", "paid_at", "reference"),
+    [
+        (GPAY_RECEIPT_95, "95.00", "Arjun Mehta", "2026-11-19T14:24", "534912345678"),
+        (GPAY_RECEIPT_50, "50.00", "Ravi Kumar", "2026-06-19T19:30", "634812345678"),
+    ],
+)
+def test_a_rupee_sign_misread_as_percent_or_2_gives_the_real_gpay_amount(
+    text: str, amount: str, payee: str, paid_at: str, reference: str
+) -> None:
+    masked = mask_personal_details(text)
+    fields = parse_upi_screenshot(masked, TODAY)
+
+    assert looks_like_upi_screenshot(masked)
+    assert fields["amount"] == amount
+    assert fields["payee_name"] == payee
+    assert fields["paid_at"] == paid_at
+    assert fields["upi_reference"] == reference
+    assert fields["payment_app"] == "gpay"
+    assert fields["payment_status"] == "success"
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("UPI transaction ID 534912345678\n¥ 120\n5% cashback", "120.00"),
+        ("UPI transaction ID 534912345678\nCashback 5%\n%95 sent to Kavya Raman", "95.00"),
+        ("UPI transaction ID 534912345678\n295\n₹95sent to Kavya Raman", "95.00"),
+        # A % after a number is a percentage, never a rupee sign.
+        ("UPI transaction ID 534912345678\n5%20 off\n450", "450.00"),
+    ],
+)
+def test_on_a_upi_screen_a_yen_or_percent_before_digits_is_a_rupee(text: str, amount: str) -> None:
+    assert parse_upi_screenshot(text, TODAY)["amount"] == amount
+
+
+def test_a_percent_before_digits_is_not_a_rupee_on_a_receipt() -> None:
+    fields = parse_receipt("CITY MEDICALS\nUPI\nDISCOUNT %10\nTOTAL 450.00", TODAY)
+
+    assert fields["total"] == "450.00"
+    assert fields["currency"] is None
