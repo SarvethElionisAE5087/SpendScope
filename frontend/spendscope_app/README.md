@@ -67,7 +67,7 @@ The default is `http://127.0.0.1:8000`, and the client adds `/api/v1/`. The Andr
 
 Transactions → **Scan receipt** (the scanner icon in the app bar):
 
-- **Android:** Take photo, or Choose from gallery (the system photo picker; no storage permission). Another app's **Share → SpendScope** with an image opens the scanner too (`android:launchMode="singleTask"` and an `image/*` SEND filter in `AndroidManifest.xml`).
+- **Android:** Take photo, or Choose from gallery (the system photo picker; no storage permission). Another app's **Share → SpendScope** with an image opens the scanner too (`android:launchMode="singleTask"` and an `image/*` SEND filter in `AndroidManifest.xml`). `MainActivity` first copies the shared image into the app's private cache, and Flutter's deep-link handling is off (`flutter_deeplinking_enabled`), so a shared file's address is never taken for a route.
 - **Windows:** drop an image file on the scanner, Choose image, or Paste image (Ctrl+V). The clipboard gives a BMP, which the app converts to PNG before sending.
 - The image goes to `POST /receipts`; the app waits while the server reads it with Tesseract, then opens **Check receipt**: the transaction form, pre-filled, with the image and any warnings. Save calls `POST /receipts/{id}/confirm`. Nothing is saved before that.
 - Photos are scaled to at most 2000 px before sending; anything that is not JPEG or PNG is converted to PNG; over 10 MB is refused in the app.

@@ -700,3 +700,23 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Known issue:** `desktop_drop` 0.8.4 still applies the Kotlin Gradle Plugin, and Flutter warns that future versions will refuse such plugins. Move to `desktop_drop` 0.9 once `file_picker` accepts `cross_file` 0.4, or replace it.
   - The idle Gradle daemon was stopped afterwards.
 - **Not done yet:** the owner's device test, on the Android emulator or a phone and on Windows, with real paper receipts and UPI screenshots. Not committed yet.
+
+## 2026-12-09 – M5A: history clean-up, UPI ₹ misreads, Android share fixes, emulator check
+
+- **Committed:** the `MainActivity` guard that drops a share SpendScope may not read (it crashed the app on 2026-12-08).
+- **History rewrite (owner's request):** a code comment in the masking commit quoted the owner's real bank name and account digits; a later commit had replaced them with an invented example. That fix was folded into the masking commit and the later commits were replayed unchanged (the final files are identical). `feature/m5-ocr-ai` was force-pushed with a lease: masking `a043643`, Flutter `434ebfb`, docs `7c124d9`, share guard `f41f08c`.
+- **Correction to 2026-12-08:** the two full GPay screenshots were really ₹95 and ₹50; the parser said 295 and 250. Tesseract read the large ₹ as a "2", and the ₹ on the payment timeline as `%` (`%95sent to …`).
+- **UPI ₹ misreads (T-519):**
+  - On a UPI screenshot, `¥` or a `%` straight before digits is now a rupee sign. A `%` after a number stays a percentage, and receipts are unchanged.
+  - An amount right after a rupee sign is read even when OCR dropped the space after it (`₹95sent`).
+  - The rupee-marked amount still wins over a line that is only a number, so "295" loses to "₹95".
+  - Tests copy the real layouts with invented names and digits. The owner's 3 screenshots now give ₹500, ₹95 and ₹50.
+  - `pytest` 814 passed; `ruff` and `mypy --strict` clean.
+- **Share → SpendScope (T-520), found on the emulator:**
+  - **Stayed on the dashboard:** the Files app's share carries the image's `content://` address as its intent data. Flutter's Android deep linking (on unless turned off) took that for a route just after our opener had gone to the scanner, and the router sent the unknown route to the dashboard. The 2026-12-08 check had looked at the shared image, not the intent data. `flutter_deeplinking_enabled` is now `false` on `MainActivity`: SpendScope has no deep links.
+  - **Then "The shared image could not be opened":** `receive_sharing_intent` turns a Files-app address into a raw storage path (`/storage/emulated/0/...`) that SpendScope may not read. `MainActivity` now copies the shared image into the app's private `cache/shared_images/` (only the latest share is kept) and hands the plugin that copy. `file://` shares are refused, since they could point into SpendScope's own files.
+  - **Verified** (emulator, Android 17, debug build, invented GPay-style image): 3 shares into the running app and 3 that started it all opened the scanner and then the review, pre-filled with ₹95.00, the payee and UPI. A share SpendScope may not read and a `file://` share show the message without a crash.
+  - **Known issue:** one native crash (SIGSEGV on Flutter's raster thread, Impeller with OpenGLES on the emulator) as the app came to the front during a share; 1 of 8 shares, not seen again. Watch for it on a real phone.
+- **Camera (T-510):** Take photo opened the emulator camera; the photo came back, was uploaded and read, and the review said "No text could be read from this image" (the test scene has no text).
+- **Clean-up:** this session's test receipts were deleted through the API, the test image was removed from the emulator, and the emulator, backend, Gradle and Kotlin daemons were stopped.
+- **Not done yet:** the Windows checks (file picker, drag and drop, Ctrl+V paste).
