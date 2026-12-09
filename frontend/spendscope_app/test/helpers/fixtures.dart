@@ -194,6 +194,45 @@ Map<String, dynamic> goalJson({
   'percent': percent,
 };
 
+/// The AI assistant's consent state as `GET /assistant/consent` returns it.
+Map<String, dynamic> aiConsentJson({
+  bool enabled = false,
+  String? version,
+  String current = '2026-12',
+}) => {
+  'enabled': enabled,
+  'consent_version': version ?? (enabled ? current : null),
+  'consented_at': version != null || enabled ? '2026-12-09T04:30:00Z' : null,
+  'current_version': current,
+};
+
+Map<String, dynamic> aiUsageJson({int asked = 0, int limit = 30}) => {
+  'questions_today': asked,
+  'daily_limit': limit,
+};
+
+/// An assistant conversation, without its messages.
+Map<String, dynamic> conversationJson({
+  String id = 'c1',
+  String? title = 'How much did I spend on food?',
+}) => {
+  'id': id,
+  'title': title,
+  'created_at': '2026-12-09T04:30:00Z',
+  'last_message_at': '2026-12-09T04:31:00Z',
+};
+
+Map<String, dynamic> chatMessageJson({
+  required String id,
+  required String role,
+  required String content,
+}) => {
+  'id': id,
+  'role': role,
+  'content': content,
+  'created_at': '2026-12-09T04:31:00Z',
+};
+
 /// Empty lists for the signed-in screens, so they load without errors.
 void replyWithEmptyHome(FakeBackend backend) => backend
   ..reply('GET', 'users/me/profile', 200, profileJson())

@@ -6,6 +6,9 @@ import 'package:spendscope_app/app/home_shell.dart';
 import 'package:spendscope_app/app/more_screen.dart';
 import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/features/account/presentation/delete_account_screen.dart';
+import 'package:spendscope_app/features/assistant/presentation/assistant_consent_screen.dart';
+import 'package:spendscope_app/features/assistant/presentation/assistant_screen.dart';
+import 'package:spendscope_app/features/assistant/presentation/chat_screen.dart';
 import 'package:spendscope_app/features/legal/presentation/legal_document_screen.dart';
 import 'package:spendscope_app/features/legal/presentation/terms_update_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/change_password_screen.dart';
@@ -142,6 +145,20 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             GoalDetailScreen(goalId: state.pathParameters['id']!),
       ),
+      // Before ':id', so "consent" and "new" are not taken for chat IDs.
+      GoRoute(
+        path: AppRoutes.assistantConsent,
+        builder: (context, state) => const AssistantConsentScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.newChat,
+        builder: (context, state) => const ChatScreen(),
+      ),
+      GoRoute(
+        path: '${AppRoutes.assistant}/:id',
+        builder: (context, state) =>
+            ChatScreen(conversationId: state.pathParameters['id']),
+      ),
       // The sections, with bottom navigation or a navigation rail.
       ShellRoute(
         builder: (context, state, child) => SharedImageOpener(
@@ -178,6 +195,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.incomeSources,
             builder: (context, state) => const IncomeSourcesScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.assistant,
+            builder: (context, state) => const AssistantScreen(),
           ),
         ],
       ),

@@ -37,9 +37,15 @@ abstract final class AppRoutes {
   static const String more = '/home/more';
   static const String deleteAccount = '/home/delete-account';
 
+  /// The AI assistant (T-517): the chats, or how to turn it on.
+  static const String assistant = '/home/assistant';
+  static const String assistantConsent = '/home/assistant/consent';
+  static const String newChat = '/home/assistant/new';
+
   static String transaction(String id) => '/home/transactions/$id';
 
   /// Check a scanned receipt before it is saved as a transaction.
   static String receiptReview(String id) => '/home/receipts/$id';
   static String goal(String id) => '/home/goals/$id';
+  static String chat(String id) => '/home/assistant/$id';
 }

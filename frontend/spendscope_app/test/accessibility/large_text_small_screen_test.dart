@@ -14,6 +14,10 @@ import '../helpers/pump_app.dart';
 
 const double largeText = 2.0;
 
+const String longQuestion =
+    'How much did I spend on groceries and household supplies last month '
+    'compared with the month before?';
+
 final Map<String, dynamic> food = categoryJson(
   id: 'c-food',
   name: 'Groceries and household supplies',
@@ -48,6 +52,7 @@ Future<void> openApp(
   bool signedIn = true,
   bool onboarded = true,
   bool acceptedTerms = true,
+  Map<String, dynamic>? aiConsent,
 }) async {
   final session = savedSession(
     onboardingCompleted: onboarded,
@@ -148,6 +153,43 @@ Future<void> openApp(
       'failure_reason': null,
       'transaction_id': null,
     })
+    // The AI assistant: on, one question left today, a long chat.
+    ..reply(
+      'GET',
+      'assistant/consent',
+      200,
+      aiConsent ?? aiConsentJson(enabled: true),
+    )
+    ..reply('GET', 'assistant/usage', 200, aiUsageJson(asked: 29))
+    ..reply('GET', 'assistant/conversations', 200, {
+      'items': [conversationJson(title: longQuestion)],
+    })
+    ..reply('GET', 'assistant/conversations/c1', 200, {
+      ...conversationJson(title: longQuestion),
+      'messages': [
+        chatMessageJson(id: 'm1', role: 'user', content: longQuestion),
+        chatMessageJson(
+          id: 'm2',
+          role: 'assistant',
+          content:
+              'In November 2026 you spent ₹1,23,456.78 on Groceries and '
+              'household supplies, which is ₹6,250.50 over its budget of '
+              '₹1,25,000.00 for the month.',
+        ),
+      ],
+    })
+    ..reply(
+      'POST',
+      'assistant/conversations',
+      201,
+      conversationJson(title: null),
+    )
+    // The last question of the day was used meanwhile.
+    ..on(
+      'POST',
+      'assistant/conversations/c1/messages',
+      (_) => FakeResponse.problem(429, 'ai_daily_limit_reached'),
+    )
     ..reply('GET', 'goals/g1', 200, fund)
     ..reply('GET', 'goals/g1/contributions', 200, {
       'items': [
@@ -235,6 +277,32 @@ void main() {
     'income sources': (tester) => openMoreItem(tester, 'Income sources'),
     'privacy notice': (tester) => openMoreItem(tester, 'Privacy Notice'),
     'delete account': (tester) => openMoreItem(tester, 'Delete account'),
+    'ai assistant': (tester) => openMoreItem(tester, 'AI assistant'),
+    'ai assistant consent': (tester) async {
+      await openMoreItem(tester, 'AI assistant');
+      await tapAndSettle(tester, find.byTooltip('Privacy and settings'));
+    },
+    'ai chat': (tester) async {
+      await openMoreItem(tester, 'AI assistant');
+      await tapAndSettle(tester, find.text(longQuestion));
+    },
+    'new ai chat': (tester) async {
+      await openMoreItem(tester, 'AI assistant');
+      await tapAndSettle(
+        tester,
+        find.widgetWithText(FloatingActionButton, 'New chat'),
+      );
+    },
+    'ai chat, daily limit reached': (tester) async {
+      await openMoreItem(tester, 'AI assistant');
+      await tapAndSettle(
+        tester,
+        find.widgetWithText(FloatingActionButton, 'New chat'),
+      );
+      await tester.enterText(find.byType(TextField), longQuestion);
+      await tapAndSettle(tester, find.byTooltip('Send'));
+      expect(find.textContaining('the daily limit'), findsOneWidget);
+    },
   };
 
   for (final MapEntry(key: name, value: open) in signedInScreens.entries) {
@@ -248,6 +316,21 @@ void main() {
   testWidgets('updated terms: large text on a small phone', (tester) async {
     await openApp(tester, acceptedTerms: false);
     expect(find.text('Please review our updated terms'), findsOneWidget);
+    await check(tester);
+  });
+
+  testWidgets('ai assistant, off: large text on a small phone', (tester) async {
+    await openApp(tester, aiConsent: aiConsentJson());
+    await openMoreItem(tester, 'AI assistant');
+    final setUp = find.text('Set up the assistant');
+    await tester.scrollUntilVisible(
+      setUp,
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await check(tester);
+
+    await tapAndSettle(tester, setUp);
     await check(tester);
   });
 
