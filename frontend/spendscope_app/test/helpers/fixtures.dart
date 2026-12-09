@@ -226,11 +226,44 @@ Map<String, dynamic> chatMessageJson({
   required String id,
   required String role,
   required String content,
+  List<Map<String, dynamic>> sources = const [],
+  List<Map<String, dynamic>> drafts = const [],
 }) => {
   'id': id,
   'role': role,
   'content': content,
   'created_at': '2026-12-09T04:31:00Z',
+  'sources': sources,
+  'drafts': drafts,
+};
+
+/// A transaction the assistant drafted, as an answer's `drafts` list holds it.
+Map<String, dynamic> draftJson({
+  String id = 'd1',
+  String type = 'expense',
+  String amount = '450.00',
+  String occurredOn = '2026-12-08',
+  Map<String, dynamic>? category,
+  String? merchant = 'Fresh Mart',
+  String status = 'proposed',
+  String? transactionId,
+}) => {
+  'id': id,
+  'type': type,
+  'amount': amount,
+  'currency': 'INR',
+  'occurred_on': occurredOn,
+  'category': category == null
+      ? null
+      : {
+          'id': category['id'],
+          'name': category['name'],
+          'icon': category['icon'],
+          'color': category['color'],
+        },
+  'merchant': merchant,
+  'status': status,
+  'transaction_id': transactionId,
 };
 
 /// Empty lists for the signed-in screens, so they load without errors.

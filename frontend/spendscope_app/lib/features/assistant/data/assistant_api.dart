@@ -1,9 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:spendscope_app/core/formatting/dates.dart';
 import 'package:spendscope_app/core/network/api_call.dart';
 import 'package:spendscope_app/core/network/auth_interceptor.dart';
 import 'package:spendscope_app/features/auth/presentation/session_controller.dart';
+import 'package:spendscope_app/features/transactions/data/transactions_api.dart';
 
 /// Whether the user has turned the AI assistant on, and for which version of
 /// its consent text (docs/API_DOCUMENTATION.md, "AI assistant").
@@ -79,13 +81,16 @@ class Conversation {
   final DateTime lastMessageAt;
 }
 
-/// A question (`user`) or an answer (`assistant`).
+/// A question (`user`) or an answer (`assistant`). An answer carries what it
+/// looked up and any transactions it drafted.
 class ChatMessage {
   const ChatMessage({
     required this.id,
     required this.role,
     required this.content,
     required this.createdAt,
+    this.sources = const [],
+    this.drafts = const [],
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -93,14 +98,78 @@ class ChatMessage {
     role: json['role'] as String,
     content: json['content'] as String,
     createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
+    sources: [
+      for (final item in json['sources'] as List<dynamic>? ?? const [])
+        AnswerSource.fromJson(item as Map<String, dynamic>),
+    ],
+    drafts: [
+      for (final item in json['drafts'] as List<dynamic>? ?? const [])
+        AssistantDraft.fromJson(item as Map<String, dynamic>),
+    ],
   );
 
   final String id;
   final String role;
   final String content;
   final DateTime createdAt;
+  final List<AnswerSource> sources;
+  final List<AssistantDraft> drafts;
 
   bool get fromUser => role == 'user';
+}
+
+/// A transaction the assistant drafted (T-522). Nothing is saved until the
+/// user checks it in the transaction form and taps Save.
+class AssistantDraft {
+  const AssistantDraft({
+    required this.id,
+    required this.type,
+    required this.amount,
+    required this.currency,
+    required this.occurredOn,
+    required this.status,
+    this.categoryId,
+    this.categoryName,
+    this.merchant,
+    this.transactionId,
+  });
+
+  factory AssistantDraft.fromJson(Map<String, dynamic> json) {
+    final category = json['category'] as Map<String, dynamic>?;
+    return AssistantDraft(
+      id: json['id'] as String,
+      type: json['type'] as String,
+      amount: json['amount'] as String,
+      currency: json['currency'] as String,
+      occurredOn: Dates.fromApi(json['occurred_on'] as String),
+      categoryId: category?['id'] as String?,
+      categoryName: category?['name'] as String?,
+      merchant: json['merchant'] as String?,
+      status: json['status'] as String,
+      transactionId: json['transaction_id'] as String?,
+    );
+  }
+
+  final String id;
+
+  /// `expense` or `income`.
+  final String type;
+
+  /// A decimal string in [currency], such as "450.00".
+  final String amount;
+  final String currency;
+  final DateTime occurredOn;
+  final String? categoryId;
+  final String? categoryName;
+  final String? merchant;
+
+  /// `proposed` until saved, then `confirmed`.
+  final String status;
+
+  /// The saved transaction, unless it has been deleted since.
+  final String? transactionId;
+
+  bool get saved => status == 'confirmed';
 }
 
 /// A conversation with its questions and answers, oldest first.
@@ -137,28 +206,23 @@ class AnswerSource {
   final Map<String, dynamic> arguments;
 }
 
-/// The saved question, the answer, what it is based on and today's usage.
+/// The saved question, the answer (with its sources and drafts) and today's
+/// usage.
 class Answer {
   const Answer({
     required this.question,
     required this.message,
-    required this.sources,
     required this.usage,
   });
 
   factory Answer.fromJson(Map<String, dynamic> json) => Answer(
     question: ChatMessage.fromJson(json['question'] as Map<String, dynamic>),
     message: ChatMessage.fromJson(json['message'] as Map<String, dynamic>),
-    sources: [
-      for (final item in json['sources'] as List<dynamic>)
-        AnswerSource.fromJson(item as Map<String, dynamic>),
-    ],
     usage: AssistantUsage.fromJson(json['usage'] as Map<String, dynamic>),
   );
 
   final ChatMessage question;
   final ChatMessage message;
-  final List<AnswerSource> sources;
   final AssistantUsage usage;
 }
 
@@ -237,6 +301,22 @@ class AssistantApi {
       ),
     );
     return Answer.fromJson(response.data!);
+  }
+
+  /// Saves a draft as a transaction from the fields the user reviewed (the
+  /// same fields as a new transaction). `409 draft_already_confirmed` the
+  /// second time.
+  Future<Transaction> confirmDraft(
+    String draftId,
+    Map<String, Object?> fields,
+  ) async {
+    final response = await apiCall(
+      () => _dio.post<Map<String, dynamic>>(
+        'assistant/messages/$draftId/confirm',
+        data: fields,
+      ),
+    );
+    return Transaction.fromJson(response.data!);
   }
 }
 

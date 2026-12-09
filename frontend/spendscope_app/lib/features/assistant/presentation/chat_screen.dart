@@ -8,10 +8,13 @@ import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
 import 'package:spendscope_app/features/assistant/presentation/ai_consent_text.dart';
 import 'package:spendscope_app/features/assistant/presentation/assistant_parts.dart';
+import 'package:spendscope_app/features/assistant/presentation/draft_card.dart';
+import 'package:spendscope_app/features/profile/presentation/current_profile.dart';
 
 /// One chat with the AI assistant (T-517): its questions and answers, today's
 /// questions left, and a box to ask the next one. Without [conversationId] it
-/// is a new chat, created on the server with the first question.
+/// is a new chat, created on the server with the first question. Transactions
+/// the assistant drafts appear as cards under its answer (T-522).
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, this.conversationId});
 
@@ -36,10 +39,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   late String? _conversationId = widget.conversationId;
   String? _title;
   List<ChatMessage> _messages = const [];
-
-  /// What each answer received in this visit is based on, by message ID. The
-  /// server returns sources with a new answer only, not with the history.
-  final Map<String, List<AnswerSource>> _sources = {};
   late bool _loading = widget.conversationId != null;
   String? _loadError;
 
@@ -118,7 +117,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (mounted) {
         setState(() {
           _messages = [..._messages, answer.question, answer.message];
-          _sources[answer.message.id] = answer.sources;
           _usage = answer.usage;
           _title ??= question.split('\n').first;
           _pending = null;
@@ -145,6 +143,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       container
         ..invalidate(conversationsProvider)
         ..invalidate(assistantUsageProvider);
+    }
+  }
+
+  /// Opens the pre-filled transaction form; once saved, the chat is reloaded
+  /// so the card shows the saved transaction.
+  Future<void> _review(AssistantDraft draft) async {
+    final saved = await context.push<bool>(
+      AppRoutes.reviewDraft(draft.id),
+      extra: draft,
+    );
+    final id = _conversationId;
+    if ((saved ?? false) && mounted && id != null) {
+      await _load(id);
     }
   }
 
@@ -289,13 +300,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (_messages.isEmpty && pending == null) {
       return _emptyChat(blocked, error);
     }
+    final locale = ref.watch(currentProfileProvider).value?.locale ?? 'en-IN';
     final items = <Widget>[
-      for (final message in _messages)
+      for (final message in _messages) ...[
         _Bubble(
           text: message.content,
           fromUser: message.fromUser,
-          sources: _sources[message.id] ?? const [],
+          sources: message.sources,
         ),
+        for (final draft in message.drafts)
+          DraftCard(
+            draft: draft,
+            locale: locale,
+            onReview: _pending == null ? () => _review(draft) : null,
+            onView: draft.transactionId == null
+                ? null
+                : () => context.go(AppRoutes.transaction(draft.transactionId!)),
+          ),
+      ],
       if (pending != null) ...[
         _Bubble(text: pending, fromUser: true),
         const _Thinking(),

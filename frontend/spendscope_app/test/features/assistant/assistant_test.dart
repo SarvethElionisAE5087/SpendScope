@@ -25,18 +25,28 @@ final List<Map<String, dynamic>> history = [
     id: 'm2',
     role: 'assistant',
     content: 'This month you spent ₹2,100.00 on Food & Dining.',
+    sources: [
+      {
+        'tool': 'get_budget_status',
+        'arguments': {'month': '2026-12'},
+      },
+    ],
   ),
 ];
 
 Map<String, dynamic> answerJson({int asked = 5}) => {
   'question': chatMessageJson(id: 'q1', role: 'user', content: question),
-  'message': chatMessageJson(id: 'a1', role: 'assistant', content: answer),
-  'sources': [
-    {
-      'tool': 'get_category_breakdown',
-      'arguments': {'start_date': '2026-11-01', 'end_date': '2026-11-30'},
-    },
-  ],
+  'message': chatMessageJson(
+    id: 'a1',
+    role: 'assistant',
+    content: answer,
+    sources: [
+      {
+        'tool': 'get_category_breakdown',
+        'arguments': {'start_date': '2026-11-01', 'end_date': '2026-11-30'},
+      },
+    ],
+  ),
   'usage': aiUsageJson(asked: asked),
 };
 
@@ -126,7 +136,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Single transactions, merchants and payees'),
+        find.text(
+          'Your saved transactions one by one, and their merchants and payees',
+        ),
         findsOneWidget,
       );
       await scrollTo(tester, find.text('Consent text version 2026-12'));
@@ -230,6 +242,8 @@ void main() {
         find.text('This month you spent ₹2,100.00 on Food & Dining.'),
         findsOneWidget,
       );
+      // What an earlier answer looked up is kept with it.
+      expect(find.text('Looked up: Budgets, December 2026'), findsOneWidget);
       expect(find.text('26 of 30 questions left today'), findsOneWidget);
     });
 

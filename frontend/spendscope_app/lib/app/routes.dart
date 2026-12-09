@@ -48,4 +48,8 @@ abstract final class AppRoutes {
   static String receiptReview(String id) => '/home/receipts/$id';
   static String goal(String id) => '/home/goals/$id';
   static String chat(String id) => '/home/assistant/$id';
+
+  /// Check and save a transaction the assistant drafted; `extra` is the
+  /// `AssistantDraft`.
+  static String reviewDraft(String id) => '/home/assistant/drafts/$id';
 }

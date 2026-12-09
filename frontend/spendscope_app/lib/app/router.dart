@@ -6,6 +6,7 @@ import 'package:spendscope_app/app/home_shell.dart';
 import 'package:spendscope_app/app/more_screen.dart';
 import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/features/account/presentation/delete_account_screen.dart';
+import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
 import 'package:spendscope_app/features/assistant/presentation/assistant_consent_screen.dart';
 import 'package:spendscope_app/features/assistant/presentation/assistant_screen.dart';
 import 'package:spendscope_app/features/assistant/presentation/chat_screen.dart';
@@ -153,6 +154,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.newChat,
         builder: (context, state) => const ChatScreen(),
+      ),
+      // Opened from a draft card, which passes the draft; without it (for
+      // example after the app restarted) there is nothing to check.
+      GoRoute(
+        path: '${AppRoutes.assistant}/drafts/:id',
+        redirect: (context, state) =>
+            state.extra is AssistantDraft ? null : AppRoutes.assistant,
+        builder: (context, state) =>
+            TransactionFormScreen(draft: state.extra! as AssistantDraft),
       ),
       GoRoute(
         path: '${AppRoutes.assistant}/:id',

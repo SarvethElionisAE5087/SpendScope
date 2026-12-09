@@ -175,6 +175,31 @@ Future<void> openApp(
               'In November 2026 you spent ₹1,23,456.78 on Groceries and '
               'household supplies, which is ₹6,250.50 over its budget of '
               '₹1,25,000.00 for the month.',
+          sources: [
+            {
+              'tool': 'get_category_breakdown',
+              'arguments': {
+                'start_date': '2026-11-01',
+                'end_date': '2026-11-30',
+              },
+            },
+          ],
+          drafts: [
+            draftJson(
+              amount: '123456.78',
+              occurredOn: '2026-11-28',
+              category: food,
+              merchant: 'Fresh Mart Supermarket Anna Nagar',
+            ),
+            draftJson(
+              id: 'd2',
+              amount: '9999999.99',
+              occurredOn: '2026-11-28',
+              category: food,
+              status: 'confirmed',
+              transactionId: 't1',
+            ),
+          ],
         ),
       ],
     })
@@ -285,6 +310,18 @@ void main() {
     'ai chat': (tester) async {
       await openMoreItem(tester, 'AI assistant');
       await tapAndSettle(tester, find.text(longQuestion));
+    },
+    'ai draft form': (tester) async {
+      await openMoreItem(tester, 'AI assistant');
+      await tapAndSettle(tester, find.text(longQuestion));
+      final review = find.text('Review and save');
+      await tester.scrollUntilVisible(
+        review,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tapAndSettle(tester, review);
+      expect(find.text('Check draft'), findsOneWidget);
     },
     'new ai chat': (tester) async {
       await openMoreItem(tester, 'AI assistant');

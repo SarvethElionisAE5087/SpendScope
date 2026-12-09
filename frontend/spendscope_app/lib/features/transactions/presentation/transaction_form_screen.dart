@@ -13,6 +13,7 @@ import 'package:spendscope_app/core/network/idempotency.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/core/widgets/form_page.dart';
 import 'package:spendscope_app/core/widgets/submit_button.dart';
+import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
 import 'package:spendscope_app/features/categories/data/categories_api.dart';
 import 'package:spendscope_app/features/income_sources/data/income_sources_api.dart';
 import 'package:spendscope_app/features/profile/presentation/current_profile.dart';
@@ -28,12 +29,26 @@ import 'package:spendscope_app/features/transactions/presentation/transaction_li
 /// With [receiptId] it reviews a scanned receipt (T-510): the fields start
 /// with what the server read, the image and any warnings are shown, and Save
 /// confirms the receipt, which creates the transaction and links it.
+///
+/// With [draft] it checks a transaction the AI assistant drafted (T-522): the
+/// fields start with the draft, and Save confirms it, which creates the
+/// transaction. It then returns to the chat with `true`.
 class TransactionFormScreen extends ConsumerStatefulWidget {
-  const TransactionFormScreen({super.key, this.transactionId, this.receiptId})
-    : assert(transactionId == null || receiptId == null);
+  const TransactionFormScreen({
+    super.key,
+    this.transactionId,
+    this.receiptId,
+    this.draft,
+  }) : assert(
+         (transactionId == null ? 0 : 1) +
+                 (receiptId == null ? 0 : 1) +
+                 (draft == null ? 0 : 1) <=
+             1,
+       );
 
   final String? transactionId;
   final String? receiptId;
+  final AssistantDraft? draft;
 
   @override
   ConsumerState<TransactionFormScreen> createState() =>
@@ -64,6 +79,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
   bool get _editing => widget.transactionId != null;
   bool get _reviewing => widget.receiptId != null;
+  bool get _fromDraft => widget.draft != null;
   TransactionsApi get _api => ref.read(transactionsApiProvider);
   ReceiptsApi get _receipts => ref.read(receiptsApiProvider);
 
@@ -74,6 +90,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         ? _load()
         : _reviewing
         ? _loadReceipt()
+        : _fromDraft
+        ? _loadDraft()
         : Future.value();
   }
 
@@ -117,13 +135,37 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     return null;
   }
 
+  /// Starts the form with what the assistant drafted. A note is never part of
+  /// a draft (D-28); the user may add one here.
+  Future<Transaction?> _loadDraft() {
+    final draft = widget.draft!;
+    _type = draft.type;
+    _amount.text = draft.amount;
+    _merchant.text = draft.merchant ?? '';
+    _categoryId = draft.categoryId;
+    if (!draft.occurredOn.isAfter(Dates.today())) {
+      _date = draft.occurredOn;
+    }
+    return Future.value();
+  }
+
   /// Reads the image again and waits on the scan screen.
   void _readAgain() => context.go(
     AppRoutes.scanReceipt,
     extra: ScanExistingReceipt(widget.receiptId!),
   );
 
-  void _close() => context.go(AppRoutes.transactions);
+  /// Back to where the form was opened from: the chat for a draft (with
+  /// whether it was saved), otherwise the transactions.
+  void _close([bool saved = false]) {
+    if (!_fromDraft) {
+      context.go(AppRoutes.transactions);
+    } else if (context.canPop()) {
+      context.pop(saved);
+    } else {
+      context.go(AppRoutes.assistant);
+    }
+  }
 
   void _clearFieldError(String field) {
     if (_fieldErrors.containsKey(field)) {
@@ -163,6 +205,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       if (_reviewing) {
         fields.removeWhere((_, value) => value == null);
         await _receipts.confirm(widget.receiptId!, fields);
+      } else if (_fromDraft) {
+        fields.removeWhere((_, value) => value == null);
+        await ref
+            .read(assistantApiProvider)
+            .confirmDraft(widget.draft!.id, fields);
       } else if (original == null) {
         fields.removeWhere((_, value) => value == null);
         await _api.create(fields, idempotencyKey: _idempotencyKey);
@@ -182,10 +229,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           ? '$noun updated'
           : _reviewing
           ? '$noun added from the receipt'
+          : _fromDraft
+          ? '$noun added from the chat'
           : '$noun added';
       messenger.showSnackBar(SnackBar(content: Text(done)));
       if (mounted) {
-        _close();
+        _close(true);
       }
     } on ApiException catch (error) {
       if (mounted) {
@@ -263,6 +312,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           ? 'Edit transaction'
           : _reviewing
           ? 'Check receipt'
+          : _fromDraft
+          ? 'Check draft'
           : 'Add transaction',
       maxWidth: AppLayout.singleColumnMaxWidth,
       leading: BackButton(onPressed: _close),
@@ -325,6 +376,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             ReceiptWarnings(codes: _warnings),
             const SizedBox(height: 16),
           ],
+          if (_fromDraft) ...[const _DraftNotice(), const SizedBox(height: 16)],
           SegmentedButton<String>(
             segments: const [
               ButtonSegment(
@@ -356,7 +408,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           TextFormField(
             controller: _amount,
             enabled: !_busy,
-            autofocus: !_editing && !_reviewing,
+            autofocus: !_editing && !_reviewing && !_fromDraft,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.next,
             validator: MoneyInput.validate,
@@ -503,5 +555,42 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           child.id: '${parent.name} › ${child.name}',
       },
     };
+  }
+}
+
+/// Says where the values came from and that nothing is saved yet.
+class _DraftNotice extends StatelessWidget {
+  const _DraftNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.forum_outlined,
+              size: 20,
+              color: scheme.onSecondaryContainer,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Drafted by the AI assistant. Check every detail, then tap '
+                'Save. Nothing is saved until you do.',
+                style: TextStyle(color: scheme.onSecondaryContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

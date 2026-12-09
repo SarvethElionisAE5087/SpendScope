@@ -10,28 +10,32 @@ abstract final class AiConsentText {
 
   static const String purpose =
       'The assistant answers questions about your own spending, budgets and '
-      'savings goals. To answer, SpendScope sends the data below to an AI '
-      'provider, named in the Privacy Notice. The provider may not use it to '
-      'train its models.';
+      'savings goals, and drafts an expense or income when you ask it to, for '
+      'you to check and save. Nothing is saved until you tap Save. To answer, '
+      'SpendScope sends the data below to an AI provider, named in the Privacy '
+      'Notice. The provider may not use it to train its models.';
 
   static const List<String> shared = [
-    'Your questions, with the earlier questions and answers of the same chat',
+    'Your messages, including what you ask it to log, with the earlier '
+        'messages of the same chat',
     'Totals the assistant looks up for a period: income, spending, savings '
         'rate and spending by category',
-    'Your budgets and savings goals: their names, amounts and dates',
+    'The names of your categories, and your budgets and savings goals with '
+        'their amounts and dates',
     "Today's date, your time zone and your currency",
   ];
 
   static const List<String> neverShared = [
     'Notes on your transactions and goal contributions',
-    'Single transactions, merchants and payees',
+    'Your saved transactions one by one, and their merchants and payees',
     'Your name, email, date of birth and password',
     'Receipt and UPI screenshot images, and the text read from them',
   ];
 
   static const List<String> kept = [
     'Chats are kept for 180 days, or until you delete them.',
-    'Turning the assistant off deletes all your chats at once.',
+    'Turning the assistant off deletes all your chats at once, with any '
+        'drafts you have not saved. Saved transactions stay.',
     'For the daily question limit, the time and size of each question (not '
         'its text) are kept for 30 days.',
   ];
