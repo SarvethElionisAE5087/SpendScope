@@ -202,7 +202,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/assistant/conversations/{id}` | 2 | The conversation with its questions and answers, oldest first (built) |
 | POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question → `201` with the answer and its sources (§3.13) (built, with the read-only tools) |
 | DELETE | `/assistant/conversations/{id}` | 2 | Delete the conversation and its messages at once → `204` (built) |
-| POST | `/assistant/messages/{id}/confirm` | 2 | Save a transaction the assistant drafted, from the fields the user reviewed (F-47) |
+| POST | `/assistant/messages/{id}/confirm` | 2 | Save a transaction the assistant drafted (`id` is one of an answer's `drafts`), from the fields the user reviewed; body as `POST /transactions` → `201` with the transaction (`source: "assistant"`), `409 draft_already_confirmed` the second time (F-47; built, M5B step 4) |
 | GET | `/assistant/usage` | 2 | `{questions_today, daily_limit}`, today in the user's time zone (built) |
 
 ### Notifications
@@ -798,15 +798,34 @@ POST /api/v1/assistant/conversations/0193a200-7777-7abc-8def-0011223344bb/messag
   "message": {
     "id": "0193a201-8888-7abc-8def-0011223344cc",
     "role": "assistant",
-    "content": "In November 2026 you spent ₹6,240.00 on Food & Dining, up ₹1,110.00 (21.6%) from ₹5,130.00 in October. Most of the increase came from 4 restaurant orders on weekends.",
-    "created_at": "2026-11-30T07:30:05Z"
+    "content": "In November 2026 you spent ₹6,240.00 on Food & Dining, up ₹1,110.00 (21.6%) from ₹5,130.00 in October.",
+    "created_at": "2026-11-30T07:30:05Z",
+    "sources": [
+      { "tool": "get_category_breakdown", "arguments": { "start_date": "2026-11-01", "end_date": "2026-11-30" } },
+      { "tool": "get_category_breakdown", "arguments": { "start_date": "2026-10-01", "end_date": "2026-10-31" } }
+    ],
+    "drafts": []
   },
-  "sources": [
-    { "tool": "get_category_breakdown", "arguments": { "start_date": "2026-11-01", "end_date": "2026-11-30" } },
-    { "tool": "get_category_breakdown", "arguments": { "start_date": "2026-10-01", "end_date": "2026-10-31" } }
-  ],
   "usage": { "questions_today": 3, "daily_limit": 30 }
 }
+```
+
+An answer to "Spent 450 on groceries at Fresh Mart" carries a draft instead (M5B step 4):
+
+```json
+"drafts": [
+  {
+    "id": "0193a201-9999-7abc-8def-0011223344cd",
+    "type": "expense",
+    "amount": "450.00",
+    "currency": "INR",
+    "occurred_on": "2026-11-30",
+    "category": { "id": "0193a1b2-0000-7000-8000-000000000002", "name": "Groceries", "icon": "shopping_cart", "color": "#4CAF50" },
+    "merchant": "Fresh Mart",
+    "status": "proposed",
+    "transaction_id": null
+  }
+]
 ```
 
 - The question is 1 to 1000 characters. The last 20 questions and answers of the conversation go to the model with it; transaction notes never do (D-28).
@@ -814,8 +833,9 @@ POST /api/v1/assistant/conversations/0193a200-7777-7abc-8def-0011223344bb/messag
 - `429 ai_daily_limit_reached`: the user's 30 questions for today (in their time zone) are used up; `Retry-After` says when the next day starts (D-29).
 - `503 ai_unavailable_today`: the server-wide spending cap for the UTC day is reached; `Retry-After` says when it resets (D-29).
 - `503 provider_unavailable`: the question is saved but not answered. It does not count towards the limit, unless the model had already used tokens looking figures up.
-- `sources`: the tool calls that returned figures, with the period or month each looked at (M5B step 2).
-- **Tools (M5B step 2, ARCHITECTURE.md §8):** `get_spending_summary` and `get_category_breakdown` (a period of at most 366 days, from 2000 on), `get_budget_status` (one month, this month or earlier) and `get_goal_progress`. They are bound to the signed-in user and take no IDs. They return totals, category and goal names and budgets, never single transactions, merchants or notes (D-28). A bad call goes back to the model as an error. Per question: at most 6 model calls and 10 tool calls. Tool calls are stored as hidden `tool` messages and are not sent again with later questions.
+- `sources` and `drafts` are on each message (empty for questions), also when the conversation is opened again. `sources`: the tool calls that returned figures, with the period or month each looked at (M5B step 2; on the message since step 4).
+- `drafts` (M5B step 4, F-47, T-522): transactions the model drafted with `propose_transaction`, at most 3 per question. Nothing is saved: the app shows each as a card that opens the pre-filled transaction form, and `POST /assistant/messages/{id}/confirm` saves the fields the user reviewed, with `source: "assistant"`. `category` is the category as it is now (null if none was given or it was deleted); `status` is `proposed` or `confirmed`; `transaction_id` is the saved transaction, or null if it was deleted since. Saving needs no current consent, because nothing goes to the AI provider; drafts are deleted with their conversation, so turning the assistant off deletes unsaved drafts (saved transactions stay).
+- **Tools (M5B step 2, ARCHITECTURE.md §8):** `get_spending_summary` and `get_category_breakdown` (a period of at most 366 days, from 2000 on), `get_budget_status` (one month, this month or earlier) and `get_goal_progress`. They are bound to the signed-in user and take no IDs. They return totals, category and goal names and budgets, never single transactions, merchants or notes (D-28). `propose_transaction(type, amount, occurred_on, category, merchant)` (step 4) writes nothing: the amount is a decimal string, the date today or earlier in the user's time zone (from 2000), the category one of the user's live categories of that type by name (or "Main › Sub"), and there is no note. An unknown category comes back as an error listing the user's category names of that type, so the model can choose one or leave it out. A bad call goes back to the model as an error. Per question: at most 6 model calls and 10 tool calls. Tool calls are stored as hidden `tool` messages and are not sent again with later questions.
 
 ### 3.14 Notification preferences
 
@@ -848,7 +868,7 @@ Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both befor
 **AI financial chatbot (F-27, plus F-47 drafts; T-514 – T-518, T-522, T-523)**
 
 - **Answers:** questions about the user's own spending, budgets and goals, through the read-only tools in ARCHITECTURE.md §8.
-- **Logging expenses in plain language:** "Spent 450 on groceries at Fresh Mart today". A `propose_transaction` tool returns a draft (type, amount, date, category, merchant) stored in the assistant message. The app shows it as a card that opens the pre-filled quick-add form. `POST /assistant/messages/{id}/confirm` saves it with `source: "assistant"`. Nothing is written without the user's confirmation (SECURITY.md §10).
+- **Logging expenses in plain language** (built, M5B step 4): "Spent 450 on groceries at Fresh Mart today". A `propose_transaction` tool returns a draft (type, amount, date, category, merchant), stored with that tool call. The app shows it as a card under the answer that opens the pre-filled transaction form. `POST /assistant/messages/{id}/confirm` saves it with `source: "assistant"`. Nothing is written without the user's confirmation (SECURITY.md §10).
 - **Consent:** off until the user opts in (`POST /assistant/consent`, DPDP Act 2023). Turning it off stops all calls to the LLM provider and deletes all of the user's conversations at once (D-27). Otherwise conversations are kept 180 days after their last message, can be deleted, are included in the data export and are deleted with the account.
 - **Limits (D-29):** 30 questions per user per day, and a server-wide spending cap of US$2 per day.
 

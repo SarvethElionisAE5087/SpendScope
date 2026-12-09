@@ -827,3 +827,37 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Checked against the real backend** (fake model, `AI_PROVIDER=fake` for that run only, the dev database migrated to 0011): every response the screens read has the fields and types the app expects. Turning on, asking, listing, opening and an unknown chat (404) all worked, and turning off deleted the chat. Afterwards, starting a chat answered `403 ai_not_enabled`.
 - **Verification:** `flutter test` 235 passed (207 before); `flutter analyze` and `dart format` clean.
 - **Still open:** no device run yet (Android emulator, Windows); the consent text names "an AI provider named in the Privacy Notice" until D-10 is decided. Steps 5 and 6 must then change the text and its version on both sides, and add to Privacy Notice §3 what the consent screen lists.
+
+## 2026-12-09 – M5B step 4: expense drafts in the chat (T-522)
+
+- **Committed and pushed before this work:** `1564b6e` (app step 3) and `921bff9` (docs) on `feature/m5b-assistant`.
+- **The drafting tool** (`propose_transaction` in `app/services/assistant_tools.py`):
+  - Writes nothing. It takes a type (expense or income), the amount as a decimal string, a date (today or earlier in the user's time zone, from 2000), optionally a category *name* and a merchant. There is no note field (D-28), and no ID.
+  - The category is matched to one of the user's live categories of that type, ignoring case and spacing; "Main › Sub" (or "Main > Sub") also works. Names are unique per user and type, so at most one matches.
+  - An unknown category comes back as an error listing the user's category names of that type (never the name the model sent), so the model can pick one or leave it out and let the user choose.
+  - At most 3 drafts per question. A draft is not a "source".
+  - The model is told it is a draft: "Nothing is saved until they check it and tap Save. Tell them that." The instructions say the same, and to ask when the amount is unclear.
+- **Storage:** the draft is kept in the hidden tool message of its call (`draft`, `status`, `transaction_id`); that message's ID is the draft's ID. No new table. Migration `0012` lets `transactions.source` be `assistant`.
+- **Answers carry `sources` and `drafts`**, built from the hidden tool messages between a question and its answer, so both also appear when a chat is opened again. That fixes step 3's "sources only on new answers". The top-level `sources` of the ask response moved into `message`.
+- **Saving:** `POST /assistant/messages/{id}/confirm` with the same body as `POST /transactions`, holding the fields the user reviewed, which may differ from the draft.
+  - It creates the transaction with `source = 'assistant'`, under a row lock. A second save answers `409 draft_already_confirmed`. The usual transaction rules apply, for example an expense needs a category.
+  - Another user's draft, a question or an answer ID, or an unknown ID all answer `404`.
+  - No current consent is needed, since nothing goes to the AI provider. Drafts go with their conversation, so turning the assistant off deletes unsaved drafts; saved transactions stay.
+  - A draft shows its category as it is now, and drops the link to a transaction that was deleted since.
+- **Fake model:** it drafts "Spent 450 on groceries at Fresh Mart", "Paid 99 for fuel" or "Received 5000 for salary from Acme", dated today. When the category is not one of the user's, it drafts again without one, as a real model would correct itself. This lets the device check cover the whole flow without a provider.
+- **App:**
+  - A card under the answer: "Expense draft, not saved yet", the amount, then date · category · merchant, and **Review and save**.
+  - That opens the transaction form as **Check draft**, pre-filled, with a note that the assistant drafted it and nothing is saved until Save.
+  - Saving returns to the chat, which reloads and shows "Expense saved" with **View transaction**. Leaving the form saves nothing.
+- **Consent text** now says that the assistant drafts transactions when asked and nothing is saved until Save. It lists category names as shared and says that turning the assistant off deletes unsaved drafts. The version stays `2026-12` because this text has not been released to anyone; step 5 gives it a new version anyway, when the provider is named.
+- **Tests:**
+  - `tests/test_assistant_drafts.py` (35): draft fields; the model never sees an ID; loose category matching; an unknown category with its choices; the other type's categories; a draft without a category; 13 bad drafts (future date, zero, three decimals, a JSON number, a note, `user_id`, `category_id` and more); the limit of 3; saving with reviewed fields; saving twice; transaction rules; non-draft IDs; a deleted transaction; a renamed category; turning off; the fake model.
+  - Isolation suite: each person now has a draft. New cases: another user's draft in the path (404), and the user's own draft saved with another user's category or income source (422).
+  - App: `test/features/assistant/assistant_drafts_test.dart` (9): the card, review and save with a corrected amount and a note, leaving without saving, a missing category, a draft saved elsewhere (409), the link to the saved transaction and to a deleted one, and accessibility in both themes. A test that sources survive reopening a chat. Large text: the chat with two draft cards, and the Check draft form.
+- **Checked against the real backend** (fake model, dev database migrated to 0012):
+  - "Spent 450 on groceries at Fresh Mart" gave a draft in Groceries, and "Paid 99 for petrol" a draft without a category.
+  - Saving with the amount changed to 500.00 gave a transaction with `source: "assistant"`; saving again gave 409.
+  - The reopened chat showed one saved and one unsaved draft.
+  - Cleaned up afterwards: the test transaction deleted, the assistant turned off.
+- **Verification:** `pytest` 934 passed (885 before; the route-wide suites now also cover the confirm route); `ruff` (check and format) and `mypy --strict` clean; migration 0012 checked up and down on the test database (no schema differences). `flutter test` 245 passed (235 before); `flutter analyze` and `dart format` clean.
+- **Next:** the device check of the whole chat and expense-logging flow (Android emulator and Windows), then step 5 (compare providers that process data in India, D-10).

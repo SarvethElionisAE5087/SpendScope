@@ -277,12 +277,12 @@ API assistant_service:
      Streaming via Server-Sent Events can be added later.
 ```
 
-In the app (M5B step 3, `features/assistant/`): More → AI assistant shows an introduction until the user turns the assistant on in its consent screen, then the chats and today's questions left. A chat sends one question at a time and shows the answer with what it looked up. The answer is shown as plain text, never as links or formatting, because it can repeat text from the user's records.
+In the app (M5B step 3, `features/assistant/`): More → AI assistant shows an introduction until the user turns the assistant on in its consent screen, then the chats and today's questions left. A chat sends one question at a time and shows the answer with what it looked up, and the cards of any transactions it drafted (step 4). The answer is shown as plain text, never as links or formatting, because it can repeat text from the user's records.
 
 Guardrails:
 
 - Provider-agnostic `LlmClient` interface; no provider selected yet (D-10, deferred); a fake client is used in development and tests. API key only in backend environment (`AI_API_KEY`).
-- Read-only tools in Phase 2, plus one drafting tool scoped on 2026-12-04 (F-47, T-522): `propose_transaction(type, amount, occurred_on, category, merchant)` validates its arguments and stores a draft in the assistant message. It never writes a transaction. The app shows the draft as a card that opens the pre-filled quick-add form; only `POST /assistant/messages/{id}/confirm`, sent when the user taps Save, creates it (`source = 'assistant'`).
+- Read-only tools in Phase 2, plus one drafting tool scoped on 2026-12-04 and built in M5B step 4 (F-47, T-522): `propose_transaction(type, amount, occurred_on, category, merchant)` validates its arguments (a category by name, matched to one of the user's; no note) and the draft is stored with its tool call, at most 3 per question. It never writes a transaction. The app shows the draft as a card under the answer that opens the pre-filled transaction form; only `POST /assistant/messages/{id}/confirm`, sent when the user taps Save, creates it (`source = 'assistant'`), from the fields the user reviewed.
 - Tool argument validation (date ranges capped, limits capped) to stop prompt injection from widening queries.
 - Text from the user's own records (notes, merchant names, OCR text) is treated as data in prompts, never as instructions.
 - Answers include the period and figures used; a standard "not financial advice" note for advice-like questions.

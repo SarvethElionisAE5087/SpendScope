@@ -415,7 +415,7 @@ Built in migration `0011` (M5B step 1). A deleted conversation is erased at once
 
 The composite foreign key `(user_id, conversation_id)` has `ON DELETE CASCADE`: messages go with their conversation.
 
-A transaction drafted by the assistant (F-47) is kept in the `tool_payload` of its assistant message as `{draft: {type, amount, occurred_on, category_id, merchant}, status: proposed|confirmed|dismissed, transaction_id}`. No separate table is needed; confirming creates the transaction with `source = 'assistant'`.
+A transaction drafted by the assistant (F-47, built in M5B step 4) is kept in the `tool_payload` of the hidden `tool` message of its `propose_transaction` call, next to the call's arguments and result: `{call_id, arguments, is_error, result, draft: {type, amount, currency, occurred_on, category_id, merchant}, status: proposed|confirmed, transaction_id}`. The message's `id` is the draft's ID. No separate table is needed; confirming creates the transaction with `source = 'assistant'` and sets `status` and `transaction_id`, under a row lock so a draft is saved once. A draft never holds a note (D-28).
 
 Retention: 180 days after the conversation's last message; deleted with the account.
 
@@ -501,6 +501,7 @@ class Transaction(Base):
 - Alembic with autogenerate, reviewed by hand; one migration per feature PR. Revision files use sequential IDs and are named `<rev-id>_<slug>.py`, for example `alembic revision --autogenerate --rev-id 0001 -m "mvp core"` creates `0001_mvp_core.py`.
 - MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), `0003_users_terms_consent` (M1, done), `0004_categories` (M1, done; needed for the default categories at registration), `0005_income_sources` (M2, done), `0006_transactions` (M2, done), then budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
 - `0011_ai_assistant` (M5B step 1, done): ai_conversations, ai_messages, ai_usage and `user_financial_profiles.ai_consent_version`.
+- `0012_assistant_transaction_source` (M5B step 4, done): `transactions.source` also allows `assistant`. Its downgrade turns such transactions into `manual` ones.
 - Later migrations add auth_tokens, recurring_rules, notifications, email_outbox. (`transactions.recurring_rule_id` FK is added with recurring_rules.)
 - Data seeding (default categories) is application code run at registration, not a migration.
 
