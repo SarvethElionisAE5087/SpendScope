@@ -115,7 +115,7 @@ def results(llm_client: ScriptedLlmClient, request: int = -1) -> list[dict[str, 
 # --- The tool definitions --------------------------------------------------------------------
 
 
-def test_the_four_tools_are_offered_on_every_request(
+def test_the_tools_are_offered_on_every_request(
     ravi: Household, llm_client: ScriptedLlmClient
 ) -> None:
     llm_client.call_tools(("get_goal_progress", {}))
@@ -127,6 +127,7 @@ def test_the_four_tools_are_offered_on_every_request(
         "get_category_breakdown",
         "get_budget_status",
         "get_goal_progress",
+        "propose_transaction",
     ]
     assert llm_client.calls[0].tools == llm_client.calls[1].tools
 
@@ -264,10 +265,12 @@ def test_the_answer_names_its_sources_and_tool_calls_stay_hidden(
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["message"]["content"] == DEFAULT_ANSWER
-    assert body["sources"] == [
+    sources = [
         {"tool": "get_spending_summary", "arguments": NOVEMBER},
         {"tool": "get_budget_status", "arguments": {"month": "2026-11"}},
     ]
+    assert body["message"]["sources"] == sources
+    assert body["question"]["sources"] == []
     # The second request carries the tool calls and their results, in order.
     second = llm_client.calls[1].messages
     assert [m.role for m in second] == ["user", "assistant", "tool"]
@@ -276,6 +279,8 @@ def test_the_answer_names_its_sources_and_tool_calls_stay_hidden(
     # Shown to the user: only the question and the answer. Stored: the tool calls too.
     shown = ravi.request("GET", f"{API}/assistant/conversations/{ravi.conversation}").json()
     assert [m["role"] for m in shown["messages"]] == ["user", "assistant"]
+    # The sources are still there when the chat is opened again.
+    assert shown["messages"][1]["sources"] == sources
     stored = db_session.scalars(
         select(AiMessage).where(AiMessage.user_id == ravi.user.id).order_by(AiMessage.created_at)
     ).all()
@@ -332,7 +337,7 @@ def test_a_bad_call_goes_back_to_the_model_as_an_error(
     response = ravi.ask()
 
     assert response.status_code == 201, response.text
-    assert response.json()["sources"] == []
+    assert response.json()["message"]["sources"] == []
     (result,) = llm_client.calls[1].messages[-1].tool_results
     assert result.is_error
     assert message in json.loads(result.content)["error"]
@@ -360,7 +365,7 @@ def test_tool_calls_per_question_are_limited(
     tool_results = llm_client.calls[1].messages[-1].tool_results
     assert [r.is_error for r in tool_results] == [False] * 10 + [True] * 2
     assert assistant_service.TOOL_LIMIT_REACHED in tool_results[-1].content
-    assert len(response.json()["sources"]) == assistant_service.MAX_TOOL_CALLS
+    assert len(response.json()["message"]["sources"]) == assistant_service.MAX_TOOL_CALLS
 
 
 def test_a_provider_failure_after_tools_still_counts_the_tokens_spent(

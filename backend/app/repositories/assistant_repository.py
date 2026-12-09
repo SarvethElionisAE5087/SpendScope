@@ -2,12 +2,13 @@
 to one user, except the spending total for the server-wide cap and the purge."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models import AiConversation, AiMessage, AiUsage, UserFinancialProfile
+from app.models import AiConversation, AiMessage, AiUsage, Transaction, UserFinancialProfile
 
 # What the user sees of a conversation; tool messages stay internal (M5B step 2).
 VISIBLE_ROLES = ("user", "assistant")
@@ -61,6 +62,53 @@ def visible_messages(
     if last is not None:
         query = query.limit(last)
     return list(reversed(db.scalars(query).all()))
+
+
+def conversation_messages(
+    db: Session, user_id: uuid.UUID, conversation_id: uuid.UUID
+) -> list[AiMessage]:
+    """Every message, the hidden tool calls included, oldest first."""
+    return list(
+        db.scalars(
+            select(AiMessage)
+            .where(AiMessage.user_id == user_id, AiMessage.conversation_id == conversation_id)
+            .order_by(AiMessage.created_at, AiMessage.id)
+        )
+    )
+
+
+def get_draft_for_update(
+    db: Session, user_id: uuid.UUID, message_id: uuid.UUID, tool_name: str
+) -> AiMessage | None:
+    """The user's drafting tool call, locked until the transaction ends so that one draft
+    cannot be saved twice at the same moment."""
+    return db.scalars(
+        select(AiMessage)
+        .where(
+            AiMessage.user_id == user_id,
+            AiMessage.id == message_id,
+            AiMessage.role == "tool",
+            AiMessage.tool_name == tool_name,
+        )
+        .with_for_update()
+    ).one_or_none()
+
+
+def live_transaction_ids(
+    db: Session, user_id: uuid.UUID, ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Which of these transactions of the user still exist (not deleted)."""
+    if not ids:
+        return set()
+    return set(
+        db.scalars(
+            select(Transaction.id).where(
+                Transaction.user_id == user_id,
+                Transaction.id.in_(ids),
+                Transaction.deleted_at.is_(None),
+            )
+        )
+    )
 
 
 def delete_conversation(db: Session, conversation: AiConversation) -> None:

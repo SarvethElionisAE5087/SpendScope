@@ -24,6 +24,7 @@ from app.main import app
 from app.models import User
 from tests.auth_support import bearer, sign_in
 from tests.image_support import png_bytes
+from tests.llm_support import ScriptedLlmClient
 
 pytestmark = pytest.mark.integration
 
@@ -33,7 +34,9 @@ API = "/api/v1"
 class Person:
     """A signed-in user with one of everything that can be referenced by ID."""
 
-    def __init__(self, client: TestClient, user: User, name: str) -> None:
+    def __init__(
+        self, client: TestClient, user: User, name: str, llm_client: ScriptedLlmClient
+    ) -> None:
         self.client = client
         self.headers = bearer(sign_in(client, user)["access_token"])
         self.category_id = self._create(f"{API}/categories", name=f"{name} food", kind="expense")
@@ -80,12 +83,25 @@ class Person:
         )
         assert response.status_code == 200, response.text
         self.conversation_id = self._create(f"{API}/assistant/conversations")
+        # The model drafts an expense, which this user has not saved yet.
+        llm_client.call_tools(
+            (
+                "propose_transaction",
+                {
+                    "type": "expense",
+                    "amount": "75.00",
+                    "occurred_on": "2026-12-01",
+                    "category": f"{name} food",
+                },
+            )
+        )
         response = self.request(
             "POST",
             f"{API}/assistant/conversations/{self.conversation_id}/messages",
             json={"content": f"{name}'s question"},
         )
         assert response.status_code == 201, response.text
+        self.draft_id = str(response.json()["message"]["drafts"][0]["id"])
 
     def _create(self, url: str, **body: Any) -> str:
         response = self.client.post(url, headers=self.headers, json=body)
@@ -118,9 +134,14 @@ class Person:
 
 
 @pytest.fixture
-def people(client: TestClient, user_factory: Callable[..., User]) -> tuple[Person, Person]:
+def people(
+    client: TestClient, user_factory: Callable[..., User], llm_client: ScriptedLlmClient
+) -> tuple[Person, Person]:
     """(asha, ravi): Ravi is the one trying to reach Asha's data."""
-    return Person(client, user_factory(), "Asha"), Person(client, user_factory(), "Ravi")
+    return (
+        Person(client, user_factory(), "Asha", llm_client),
+        Person(client, user_factory(), "Ravi", llm_client),
+    )
 
 
 def without_request_id(body: dict[str, Any]) -> dict[str, Any]:
@@ -204,6 +225,10 @@ PATH_CASES: dict[tuple[str, str], tuple[str, dict[str, Any] | None]] = {
     ),
     ("POST", f"{API}/receipts/{{receipt_id}}/confirm"): (
         "receipt_id",
+        {"type": "income", "amount": "1.00", "occurred_on": "2026-12-01"},
+    ),
+    ("POST", f"{API}/assistant/messages/{{draft_id}}/confirm"): (
+        "draft_id",
         {"type": "income", "amount": "1.00", "occurred_on": "2026-12-01"},
     ),
 }
@@ -292,6 +317,26 @@ BODY_CASES: dict[tuple[str, str, str], tuple[str, BodyCase]] = {
         "source_id",
         lambda ravi, ref: (
             f"{API}/receipts/{ravi.receipt_id}/confirm",
+            {
+                "type": "income",
+                "amount": "1.00",
+                "occurred_on": "2026-12-01",
+                "income_source_id": ref,
+            },
+        ),
+    ),
+    # Saving Ravi's own assistant draft with Asha's category or income source.
+    ("POST", f"{API}/assistant/messages/{{draft_id}}/confirm", "category_id"): (
+        "category_id",
+        lambda ravi, ref: (
+            f"{API}/assistant/messages/{ravi.draft_id}/confirm",
+            {"type": "expense", "amount": "1.00", "occurred_on": "2026-12-01", "category_id": ref},
+        ),
+    ),
+    ("POST", f"{API}/assistant/messages/{{draft_id}}/confirm", "income_source_id"): (
+        "source_id",
+        lambda ravi, ref: (
+            f"{API}/assistant/messages/{ravi.draft_id}/confirm",
             {
                 "type": "income",
                 "amount": "1.00",

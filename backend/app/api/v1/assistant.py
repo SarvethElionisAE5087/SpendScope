@@ -1,7 +1,7 @@
-"""The signed-in user's AI assistant: consent, conversations and questions (M5B;
-docs/API_DOCUMENTATION.md §3.13).
+"""The signed-in user's AI assistant: consent, conversations, questions and saving the
+transactions it drafts (M5B; docs/API_DOCUMENTATION.md §3.13).
 
-Another user's conversation ID answers 404, exactly like one that does not exist.
+Another user's conversation or draft ID answers 404, exactly like one that does not exist.
 """
 
 import uuid
@@ -20,7 +20,8 @@ from app.schemas.assistant import (
     QuestionCreate,
     UsageRead,
 )
-from app.services import assistant_service
+from app.schemas.transactions import TransactionCreate, TransactionRead
+from app.services import assistant_service, transaction_service
 
 router = APIRouter(
     prefix="/assistant",
@@ -86,3 +87,19 @@ def ask(
     `503 provider_unavailable` (the question is saved, but not answered or counted).
     """
     return assistant_service.ask(db, user, conversation_id, body.content)
+
+
+@router.post("/messages/{draft_id}/confirm", status_code=status.HTTP_201_CREATED)
+def confirm_draft(
+    draft_id: uuid.UUID,
+    body: TransactionCreate,
+    user: CurrentUser,
+    db: DbSession,
+    response: Response,
+) -> TransactionRead:
+    """Save a transaction the assistant drafted (`source: "assistant"`), from the fields the
+    user reviewed: the body is the same as `POST /transactions`. `draft_id` is the `id` of
+    one of an answer's `drafts`. `409 draft_already_confirmed` the second time."""
+    transaction = assistant_service.confirm_draft(db, user, draft_id, body.model_dump())
+    response.headers["Location"] = f"/api/v1/transactions/{transaction.id}"
+    return transaction_service.to_read(db, user.id, [transaction])[0]

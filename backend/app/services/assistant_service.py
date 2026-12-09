@@ -9,21 +9,27 @@
 - The model looks figures up with the read-only tools in app/services/assistant_tools.py,
   bound to this user (M5B step 2). Each tool call is stored as a hidden message of role
   "tool", for audit; earlier tool results are not sent again with later questions.
+- An answer shows what was derived from its tool calls: the sources and any transaction
+  drafts. A draft is saved only by `confirm_draft`, with the fields the user reviewed
+  (F-47, T-522, M5B step 4).
 - Message text and tool results are never logged.
 """
 
 import logging
 import math
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import (
+    ConflictError,
     ForbiddenError,
     NotFoundError,
     RateLimitedError,
@@ -33,19 +39,29 @@ from app.core.errors import (
 from app.core.legal import CURRENT_AI_CONSENT_VERSION, has_current_ai_consent
 from app.integrations import llm
 from app.integrations.llm import LlmMessage, LlmReply, LlmUnavailableError
-from app.models import AiConversation, AiMessage, AiUsage, User, UserFinancialProfile
+from app.models import (
+    AiConversation,
+    AiMessage,
+    AiUsage,
+    Transaction,
+    User,
+    UserFinancialProfile,
+)
 from app.repositories import assistant_repository as repo
+from app.repositories import transaction_repository
 from app.schemas.assistant import (
     AnswerRead,
     ConsentRead,
     ConversationDetail,
     ConversationRead,
+    DraftRead,
     MessageRead,
     SourceRead,
     UsageRead,
 )
-from app.services import assistant_tools, user_service
-from app.services.assistant_tools import ToolBox, ToolOutcome
+from app.schemas.transactions import CategorySummary
+from app.services import assistant_tools, transaction_service, user_service
+from app.services.assistant_tools import DRAFT_TOOL, ToolBox, ToolOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -71,10 +87,15 @@ UNFINISHED_ANSWER = "I couldn't finish looking that up. Try a shorter or simpler
 
 INSTRUCTIONS = """\
 You are the assistant in SpendScope, a personal finance app for people in India. You help \
-the user understand their own spending, income, budgets and savings goals.
+the user understand their own spending, income, budgets and savings goals, and draft \
+transactions they ask you to log.
 
 - Answer only questions about the user's own finances in SpendScope, or about using the \
 app. Politely decline anything else.
+- When the user asks you to add or log an expense or income, such as "Spent 450 on \
+groceries", call propose_transaction. It only makes a draft: the app shows it as a card, \
+and nothing is saved until the user checks it and taps Save. Never say it is saved. If the \
+amount is missing or unclear, ask instead of guessing.
 - Look figures up with the tools, and use only figures they return. If they do not give \
 what a question needs, say so. Never guess or invent numbers.
 - The tools give totals, spending by category, budgets and savings goals. They do not give \
@@ -148,8 +169,86 @@ def _conversation_read(conversation: AiConversation) -> ConversationRead:
     return ConversationRead.model_validate(conversation, from_attributes=True)
 
 
-def _message_read(message: AiMessage) -> MessageRead:
-    return MessageRead.model_validate(message, from_attributes=True)
+def _message_reads(db: Session, user_id: uuid.UUID, messages: list[AiMessage]) -> list[MessageRead]:
+    """The questions and answers among `messages` (oldest first). An answer gets the
+    sources and drafts of the tool calls stored between its question and itself."""
+    shown: list[tuple[AiMessage, list[AiMessage]]] = []
+    calls: list[AiMessage] = []
+    for message in messages:
+        if message.role == "tool":
+            calls.append(message)
+            continue
+        shown.append((message, calls if message.role == "assistant" else []))
+        calls = []
+
+    drafts = [call for _, made in shown for call in made if _draft(call) is not None]
+    category_ids = [
+        uuid.UUID(draft["category_id"])
+        for call in drafts
+        if (draft := _draft(call)) and draft.get("category_id")
+    ]
+    categories = transaction_repository.categories_by_id(db, user_id, category_ids)
+    saved_ids = [
+        uuid.UUID(str(call.tool_payload["transaction_id"]))
+        for call in drafts
+        if call.tool_payload and call.tool_payload.get("transaction_id")
+    ]
+    saved = repo.live_transaction_ids(db, user_id, saved_ids)
+
+    def draft_read(call: AiMessage) -> DraftRead:
+        draft = _draft(call) or {}
+        payload = call.tool_payload or {}
+        category = (
+            categories.get(uuid.UUID(draft["category_id"])) if draft.get("category_id") else None
+        )
+        transaction_id = payload.get("transaction_id")
+        return DraftRead(
+            id=call.id,
+            type=draft["type"],
+            amount=Decimal(draft["amount"]),
+            currency=draft["currency"],
+            occurred_on=draft["occurred_on"],
+            category=(
+                CategorySummary.model_validate(category, from_attributes=True)
+                if category is not None and category.deleted_at is None
+                else None
+            ),
+            merchant=draft.get("merchant"),
+            status="confirmed" if payload.get("status") == "confirmed" else "proposed",
+            transaction_id=(
+                uuid.UUID(str(transaction_id))
+                if transaction_id and uuid.UUID(str(transaction_id)) in saved
+                else None
+            ),
+        )
+
+    return [
+        MessageRead(
+            id=message.id,
+            role="assistant" if message.role == "assistant" else "user",
+            content=message.content,
+            created_at=message.created_at,
+            sources=[
+                SourceRead(
+                    tool=call.tool_name or "",
+                    arguments=(call.tool_payload or {}).get("arguments") or {},
+                )
+                for call in made
+                if call.tool_name != DRAFT_TOOL
+                and not (call.tool_payload or {}).get("is_error", True)
+            ],
+            drafts=[draft_read(call) for call in made if _draft(call) is not None],
+        )
+        for message, made in shown
+    ]
+
+
+def _draft(call: AiMessage) -> dict[str, Any] | None:
+    """The transaction draft stored with a propose_transaction call, if it made one."""
+    if call.tool_name != DRAFT_TOOL or not isinstance(call.tool_payload, dict):
+        return None
+    draft = call.tool_payload.get("draft")
+    return draft if isinstance(draft, dict) else None
 
 
 def _get_conversation(
@@ -177,10 +276,10 @@ def get_conversation(
     db: Session, user_id: uuid.UUID, conversation_id: uuid.UUID
 ) -> ConversationDetail:
     conversation = _get_conversation(db, user_id, conversation_id)
-    messages = repo.visible_messages(db, user_id, conversation.id)
+    messages = repo.conversation_messages(db, user_id, conversation.id)
     return ConversationDetail(
         **_conversation_read(conversation).model_dump(),
-        messages=[_message_read(message) for message in messages],
+        messages=_message_reads(db, user_id, messages),
     )
 
 
@@ -299,9 +398,11 @@ def ask(db: Session, user: User, conversation_id: uuid.UUID, question: str) -> A
         ) from exc
 
     last = asked_at
+    calls = []
     for outcome in turn.outcomes:
         last = _after(last)
-        db.add(_tool_message(user.id, conversation.id, outcome, last))
+        calls.append(_tool_message(user.id, conversation.id, outcome, last))
+    db.add_all(calls)
     answered_at = _after(last)
     answer = AiMessage(
         user_id=user.id,
@@ -328,14 +429,10 @@ def ask(db: Session, user: User, conversation_id: uuid.UUID, question: str) -> A
             "output_tokens": turn.output_tokens,
         },
     )
+    question_read, answer_read = _message_reads(db, user.id, [saved_question, *calls, answer])
     return AnswerRead(
-        question=_message_read(saved_question),
-        message=_message_read(answer),
-        sources=[
-            SourceRead(tool=outcome.name, arguments=outcome.arguments or {})
-            for outcome in turn.outcomes
-            if not outcome.result.is_error
-        ],
+        question=question_read,
+        message=answer_read,
         usage=UsageRead(
             questions_today=asked + 1, daily_limit=get_settings().ai_daily_question_limit
         ),
@@ -404,21 +501,50 @@ def _context(profile: UserFinancialProfile, now: datetime) -> str:
 def _tool_message(
     user_id: uuid.UUID, conversation_id: uuid.UUID, outcome: ToolOutcome, at: datetime
 ) -> AiMessage:
-    """A hidden record of one tool call: never shown, never sent to the model again."""
+    """A hidden record of one tool call: never shown, never sent to the model again. A
+    drafting call also keeps its draft, until the user saves it (docs/DATABASE.md §4.18)."""
+    payload: dict[str, Any] = {
+        "call_id": outcome.result.call_id,
+        "arguments": outcome.arguments,
+        "is_error": outcome.result.is_error,
+        "result": outcome.payload,
+    }
+    if outcome.draft is not None:
+        payload |= {"draft": outcome.draft, "status": "proposed", "transaction_id": None}
     return AiMessage(
         user_id=user_id,
         conversation_id=conversation_id,
         role="tool",
         content="",
         tool_name=outcome.name[:50],
-        tool_payload={
-            "call_id": outcome.result.call_id,
-            "arguments": outcome.arguments,
-            "is_error": outcome.result.is_error,
-            "result": outcome.payload,
-        },
+        tool_payload=payload,
         created_at=at,
     )
+
+
+def confirm_draft(
+    db: Session, user: User, draft_id: uuid.UUID, fields: Mapping[str, object]
+) -> Transaction:
+    """Save a draft as a transaction (`source = 'assistant'`) from the fields the user
+    reviewed, which may differ from the draft, and mark the draft saved, in one commit.
+    Nothing goes to the AI provider, so this works without a current consent; a draft is
+    gone once its conversation is deleted."""
+    call = repo.get_draft_for_update(db, user.id, draft_id, DRAFT_TOOL)
+    if call is None or _draft(call) is None:
+        db.rollback()
+        raise NotFoundError("Draft not found.")
+    payload = dict(call.tool_payload or {})
+    if payload.get("status") == "confirmed":
+        db.rollback()
+        raise ConflictError(
+            "This draft is already saved as a transaction.", code="draft_already_confirmed"
+        )
+    transaction = transaction_service.add_transaction(db, user, fields, source="assistant")
+    # A new dict, so that the JSONB column is written.
+    call.tool_payload = payload | {"status": "confirmed", "transaction_id": str(transaction.id)}
+    db.commit()
+    logger.info("Assistant draft saved", extra={"draft_id": str(call.id)})
+    return transaction
 
 
 def _record_usage(counted: AiUsage, turn: _Turn) -> None:

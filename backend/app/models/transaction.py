@@ -28,7 +28,8 @@ from app.utils.ids import new_id
 # "transfer" is reserved for accounts and transfers (F-42, decision D-17).
 TRANSACTION_TYPES = ("income", "expense")
 PAYMENT_METHODS = ("cash", "card", "upi", "bank_transfer", "wallet", "other")
-TRANSACTION_SOURCES = ("manual", "receipt", "recurring", "import")
+# "assistant": a draft from the AI assistant that the user reviewed and saved (F-47, T-522).
+TRANSACTION_SOURCES = ("manual", "receipt", "recurring", "import", "assistant")
 
 
 def _one_of(column: str, values: tuple[str, ...]) -> str:

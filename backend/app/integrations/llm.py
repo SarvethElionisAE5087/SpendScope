@@ -3,7 +3,9 @@
 `LlmClient` is the interface the assistant service uses, so a provider can be added or
 swapped without touching the service. Until one is chosen there are two stand-ins:
 
-- `FakeLlmClient` (AI_PROVIDER=fake, development only) always gives the same short answer.
+- `FakeLlmClient` (AI_PROVIDER=fake, development only) gives the same short answer, except
+  that it drafts a transaction for messages such as "Spent 450 on groceries at Fresh Mart",
+  so the whole drafting flow can be tried without a provider.
 - `DisabledLlmClient` (AI_PROVIDER=none, the default) never answers.
 
 Tests replace `get_llm_client`. An adapter receives only what the service passes in: the
@@ -15,8 +17,11 @@ results go to the model in a message of role "tool"; each adapter converts these
 provider's format.
 """
 
+import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Literal, Protocol
 
 from app.core.config import get_settings
@@ -117,9 +122,46 @@ FAKE_ANSWER = (
 CHARACTERS_PER_TOKEN = 4
 
 
+# The fake drafts only what these two patterns catch; a real model understands far more.
+_FAKE_EXPENSE = re.compile(
+    r"^(?:spent|paid)\s+(?:rs\.?|inr|₹)?\s*(?P<amount>\d+(?:\.\d{1,2})?)"
+    r"(?:\s+(?:on|for)\s+(?P<category>.+?))?(?:\s+(?:at|to)\s+(?P<merchant>.+?))?[.!]?$",
+    re.IGNORECASE,
+)
+_FAKE_INCOME = re.compile(
+    r"^(?:received|earned|got)\s+(?:rs\.?|inr|₹)?\s*(?P<amount>\d+(?:\.\d{1,2})?)"
+    r"(?:\s+(?:for|as)\s+(?P<category>.+?))?(?:\s+from\s+(?P<merchant>.+?))?[.!]?$",
+    re.IGNORECASE,
+)
+_ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+FAKE_DRAFT_TOOL = "propose_transaction"
+
+
+def _fake_draft(text: str, context: str) -> dict[str, Any] | None:
+    """Draft arguments for "Spent 450 on groceries at Fresh Mart" or "Received 5000 for
+    salary from Acme", dated today (from the context line)."""
+    for kind, pattern in (("expense", _FAKE_EXPENSE), ("income", _FAKE_INCOME)):
+        match = pattern.match(" ".join(text.split()))
+        if match:
+            today = _ISO_DATE.search(context)
+            arguments: dict[str, Any] = {
+                "type": kind,
+                "amount": match["amount"],
+                "occurred_on": today.group() if today else date.today().isoformat(),
+            }
+            if match["category"]:
+                arguments["category"] = match["category"]
+            if match["merchant"]:
+                arguments["merchant"] = match["merchant"]
+            return arguments
+    return None
+
+
 class FakeLlmClient:
-    """Development stand-in: the same answer every time, with estimated token counts. It
-    never calls tools."""
+    """Development stand-in with estimated token counts: the same answer every time, or a
+    transaction draft for a message such as "Spent 450 on groceries" (see `_fake_draft`).
+    When the category is not one of the user's, it drafts again without one, as a real
+    model would correct itself."""
 
     name = "fake"
 
@@ -135,13 +177,51 @@ class FakeLlmClient:
     ) -> LlmReply:
         characters = len(instructions) + len(context)
         characters += sum(len(message.content) for message in messages)
+        last = messages[-1] if messages else None
+        if last is not None and last.role == "tool" and len(messages) >= 2:
+            call = messages[-2].tool_calls[0]
+            result = last.tool_results[0]
+            if result.is_error and "category" in call.arguments:
+                retry = {key: value for key, value in call.arguments.items() if key != "category"}
+                return self._calling(retry, len(messages), characters)
+            return self._answer(_fake_draft_answer(result), characters)
+        draft = _fake_draft(last.content, context) if last and last.role == "user" else None
+        if draft is not None and any(spec.name == FAKE_DRAFT_TOOL for spec in tools):
+            return self._calling(draft, len(messages), characters)
+        return self._answer(FAKE_ANSWER, characters)
+
+    def _answer(self, text: str, characters: int) -> LlmReply:
         return LlmReply(
-            text=FAKE_ANSWER,
+            text=text,
             stop_reason="end_turn",
             input_tokens=max(1, characters // CHARACTERS_PER_TOKEN),
-            output_tokens=max(1, len(FAKE_ANSWER) // CHARACTERS_PER_TOKEN),
+            output_tokens=max(1, len(text) // CHARACTERS_PER_TOKEN),
             model=self.model,
         )
+
+    def _calling(self, arguments: dict[str, Any], number: int, characters: int) -> LlmReply:
+        return LlmReply(
+            text="",
+            stop_reason="tool_use",
+            input_tokens=max(1, characters // CHARACTERS_PER_TOKEN),
+            output_tokens=10,
+            model=self.model,
+            tool_calls=(ToolCall(f"fake-{number}", FAKE_DRAFT_TOOL, arguments),),
+        )
+
+
+def _fake_draft_answer(result: ToolResult) -> str:
+    content = json.loads(result.content)
+    if result.is_error:
+        return f"I couldn't draft that: {content.get('error', 'the draft was refused')}"
+    draft = content["draft"]
+    category = f" for {draft['category']}" if draft.get("category") else ""
+    merchant = f" ({draft['merchant']})" if draft.get("merchant") else ""
+    return (
+        f"Here is a draft {draft['type']} of {draft['amount']} {draft['currency']}{category}"
+        f"{merchant} on {draft['occurred_on']}. Check it and tap Save to add it; nothing is "
+        "saved until you do."
+    )
 
 
 def get_llm_client() -> LlmClient:
