@@ -720,3 +720,48 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
 - **Camera (T-510):** Take photo opened the emulator camera; the photo came back, was uploaded and read, and the review said "No text could be read from this image" (the test scene has no text).
 - **Clean-up:** this session's test receipts were deleted through the API, the test image was removed from the emulator, and the emulator, backend, Gradle and Kotlin daemons were stopped.
 - **Not done yet:** the Windows checks (file picker, drag and drop, Ctrl+V paste).
+
+## 2026-12-09 – M5B step 1: AI assistant consent, conversations and limits (T-514, T-516)
+
+- **Branch:** `feature/m5b-assistant`, from `feature/m5-ocr-ai`.
+- **Decisions (owner, 2026-12-09; docs/DECISIONS.md):**
+  - D-26: one setting, `AI_MODEL`, for the provider's fast, low-cost tier.
+  - D-27: turning the assistant off deletes all of the user's conversations at once.
+  - D-28: transaction notes are never sent to the AI.
+  - D-29: 30 questions per user per day, and a US$2 per day server-wide cap.
+  - D-10 stays deferred: providers that process data in India (Azure OpenAI Central/South India, Vertex AI Mumbai) are compared before step 5. Claude's API is the reference; on 2026-12-09 its docs offer "global" or US-only inference and US storage, with no India option.
+- **Plan for M5B:**
+  1. Database, consent, conversations and limits, with a fake model (this step).
+  2. Read-only tools and isolation tests.
+  3. Flutter consent and chat screens.
+  4. Expense drafts (T-522).
+  5. The provider adapter, plus the injection and hallucination tests (T-518).
+  6. Privacy Notice and terms.
+- **Database (migration `0011`):**
+  - `ai_conversations`, and `ai_messages` with a composite same-owner foreign key that deletes messages with their conversation.
+  - `ai_usage`: one row per answered question, with tokens and cost, no text.
+  - `user_financial_profiles.ai_consent_version`.
+  - `alembic check` found no difference from the models, and a downgrade to `0010` followed by an upgrade worked. Both ran on the test database inside a rolled-back transaction.
+- **Model interface:** `app/integrations/llm.py` has `LlmClient`, plus two stand-ins:
+  - `FakeLlmClient` (`AI_PROVIDER=fake`, refused in production) always gives the same answer.
+  - `DisabledLlmClient` (`none`, the default) never answers.
+  - Tool calling arrives in step 2.
+- **API (`/api/v1/assistant`):** consent (GET and POST), usage, and conversations (list, start, read, delete, ask).
+  - Consent records the version of the consent text. An older version counts as off, and the profile's `ai_assistant_enabled` shows that effective state.
+  - Turning the assistant off deletes every conversation; usage records stay, so the limits cannot be reset.
+  - Asking saves the question first, then calls the model with the last 20 questions and answers.
+  - A provider failure answers `503 provider_unavailable`; the question is kept but not counted.
+  - A refused or empty answer is replaced with a fixed message.
+- **Limits:**
+  - Per user: questions since local midnight, checked under a lock on the profile row. When used up: `429 ai_daily_limit_reached` with `Retry-After`.
+  - Server-wide: the summed cost since UTC midnight, from the tokens the provider reports at configured prices. When reached: `503 ai_unavailable_today`. A cap of 0 turns the assistant off for everyone.
+  - Cost is stored as whole US$ millionths, because the export prints every decimal as money with 2 places.
+- **Retention:** the nightly purge job erases conversations idle for 180 days and usage records older than 30 days. The data export and account erasure cover the new tables automatically (`user_id` and `ON DELETE CASCADE`).
+- **Order of messages:** the service gives each message a timestamp at least 1 µs after the previous one. PostgreSQL's `now()` is fixed for a whole transaction, and the UUIDv7 IDs are random within one millisecond, so neither alone orders messages reliably.
+- **Tests:**
+  - `tests/test_assistant_api.py` (30 tests) covers consent, asking, the history sent, both limits, cost, provider failure, deletion, purge, export and account erasure.
+  - The two-user isolation suite covers the three conversation routes.
+  - The no-secrets-in-logs flow now asks a question and checks that neither the question nor the answer is logged.
+  - Three settings tests were added.
+  - `pytest` 858 passed (814 before); `ruff` (check and format) and `mypy --strict` clean.
+- **Still to do for M5B step 1's users:** nothing runs in the app yet (step 3). To try the API locally, set `AI_PROVIDER=fake` in the repository-root `.env`; it is `none` there now.

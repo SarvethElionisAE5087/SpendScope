@@ -257,7 +257,7 @@ Full endpoint list in [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 ```
 App ──POST /assistant/conversations/{id}/messages {content}──▶ API (user from JWT)
 API assistant_service:
-  1. Check user consent (ai_enabled) and rate limit.
+  1. Check user consent (current consent version) and the daily limits (D-29); save the question.
   2. Build prompt: system instructions + recent conversation turns + user message.
      No raw financial data is pre-loaded beyond a small profile summary (currency, time zone).
   3. Call LLM via LlmClient with a fixed set of read-only tools:
@@ -265,7 +265,8 @@ API assistant_service:
        get_budget_status(month), get_goal_progress(), get_income_summary(start, end)
   4. When the model calls a tool, the backend executes it with the authenticated user_id
      bound by the server. The model never supplies or sees a user_id.
-  5. Tool results are minimised (aggregates, rounded where possible, no email or account identifiers).
+  5. Tool results are minimised (aggregates, rounded where possible, no email or account identifiers,
+     never transaction notes, D-28).
   6. Final answer stored in ai_messages (with token usage), returned to the app.
      Streaming via Server-Sent Events can be added later.
 ```

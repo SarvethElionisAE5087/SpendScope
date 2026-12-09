@@ -137,7 +137,8 @@ All personal fields are optional. Registration asks only for email, password and
 | dependents | smallint | yes | |
 | financial_goals_note | text | yes | free text, max 1000 chars (validated in API) |
 | ai_assistant_enabled | boolean | no | default false (explicit opt-in) |
-| ai_consent_at | timestamptz | yes | |
+| ai_consent_at | timestamptz | yes | when the user turned the assistant on |
+| ai_consent_version | varchar(20) | yes | the AI consent text they agreed to (`app/core/legal.py`); an older version counts as off. All three are cleared when the assistant is turned off (migration `0011`) |
 | cloud_ocr_enabled | boolean | no | default false; separate opt-in before images go to a cloud OCR provider (Phase 2) |
 | cloud_ocr_consent_at | timestamptz | yes | |
 
@@ -391,10 +392,11 @@ Security emails (verification, password reset, new-device sign-in) are always se
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | id | uuid | no | PK; `UNIQUE (user_id, id)` |
-| user_id | uuid | no | FK |
-| title | varchar(120) | yes | generated from the first question |
-| last_message_at | timestamptz | no | |
-| deleted_at | timestamptz | yes | user can delete; hard-purged after 30 days |
+| user_id | uuid | no | FK, `ON DELETE CASCADE` |
+| title | varchar(120) | yes | the start of the first question (no AI call) |
+| last_message_at | timestamptz | no | index `(user_id, last_message_at)` |
+
+Built in migration `0011` (M5B step 1). A deleted conversation is erased at once with its messages, not kept for 30 days like other items; turning the assistant off erases all of the user's conversations (D-27). The nightly purge erases conversations idle for 180 days.
 
 ### 4.18 ai_messages (Phase 2)
 
@@ -408,12 +410,31 @@ Security emails (verification, password reset, new-device sign-in) are always se
 | tool_name | varchar(50) | yes | |
 | tool_payload | jsonb | yes | arguments and minimised results, for audit and continuity |
 | model | varchar(60) | yes | |
-| input_tokens / output_tokens | int | yes | cost tracking and quotas |
-| created_at | timestamptz | no | index `(conversation_id, created_at)` |
+| input_tokens / output_tokens | int | yes | as the provider reported them, for answers |
+| created_at | timestamptz | no | index `(conversation_id, created_at)`; set by the service, each message at least 1 µs after the previous one, so the order is exact |
+
+The composite foreign key `(user_id, conversation_id)` has `ON DELETE CASCADE`: messages go with their conversation.
 
 A transaction drafted by the assistant (F-47) is kept in the `tool_payload` of its assistant message as `{draft: {type, amount, occurred_on, category_id, merchant}, status: proposed|confirmed|dismissed, transaction_id}`. No separate table is needed; confirming creates the transaction with `source = 'assistant'`.
 
-Retention: default 180 days, configurable; deleted with the account.
+Retention: 180 days after the conversation's last message; deleted with the account.
+
+### 4.19 ai_usage (Phase 2)
+
+One row per question the assistant answered, for the daily limits (D-29). No message text and no link to a conversation, so deleting conversations does not reset the limits. Built in migration `0011`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| id | uuid | no | PK |
+| user_id | uuid | no | FK, `ON DELETE CASCADE` |
+| model | varchar(60) | yes | |
+| input_tokens / output_tokens | int | no | default 0; `CHECK (>= 0)` |
+| cost_micro_usd | bigint | no | US$ millionths at the configured prices, rounded up; an integer, so it is never mistaken for money in rupees |
+| created_at | timestamptz | no | when the question was asked; indexes `(user_id, created_at)` and `(created_at)` |
+
+- The row is written before the provider is called, under a lock on the user's profile row, so two questions sent at once cannot both take the last one of the day. If the provider fails, the row is deleted: an unanswered question does not count.
+- Per user: rows since midnight in the user's time zone. Server-wide: the sum of `cost_micro_usd` since midnight UTC.
+- The nightly purge erases rows older than 30 days.
 
 ## 5. Example DDL (transactions)
 
@@ -479,7 +500,8 @@ class Transaction(Base):
 
 - Alembic with autogenerate, reviewed by hand; one migration per feature PR. Revision files use sequential IDs and are named `<rev-id>_<slug>.py`, for example `alembic revision --autogenerate --rev-id 0001 -m "mvp core"` creates `0001_mvp_core.py`.
 - MVP core tables are added in feature order, one migration per feature branch, rather than in one large migration: `0001_users` (M1, done), `0002_account_tables` with user_financial_profiles, notification_preferences and refresh_tokens (M1, done), `0003_users_terms_consent` (M1, done), `0004_categories` (M1, done; needed for the default categories at registration), `0005_income_sources` (M2, done), `0006_transactions` (M2, done), then budgets, savings_goals and goal_contributions (M3), and report_exports (M4).
-- Later migrations add auth_tokens, recurring_rules, receipts, notifications, email_outbox, ai_conversations, ai_messages. (`transactions.recurring_rule_id` FK is added with recurring_rules.)
+- `0011_ai_assistant` (M5B step 1, done): ai_conversations, ai_messages, ai_usage and `user_financial_profiles.ai_consent_version`.
+- Later migrations add auth_tokens, recurring_rules, notifications, email_outbox. (`transactions.recurring_rule_id` FK is added with recurring_rules.)
 - Data seeding (default categories) is application code run at registration, not a migration.
 
 ## 8. Future SQLite (offline) mapping

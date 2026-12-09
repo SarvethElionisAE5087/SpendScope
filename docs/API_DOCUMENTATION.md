@@ -55,10 +55,10 @@ Content-Type: application/problem+json
 | 409 | `conflict`, `email_taken`, `duplicate_category`, `category_in_use`, `duplicate_income_source`, `idempotency_key_reused`, `duplicate_budget` |
 | 413 | `file_too_large` |
 | 415 | `unsupported_media_type` |
-| 422 | `validation_error` |
-| 429 | `rate_limited`, `ai_quota_exceeded` |
+| 422 | `validation_error`, `outdated_consent_version` |
+| 429 | `rate_limited`, `ai_daily_limit_reached` (with `Retry-After`) |
 | 500 | `internal_error` (generic message only; quote the `request_id` when reporting) |
-| 503 | `provider_unavailable` (OCR, LLM, email), `service_unavailable` (database unreachable) |
+| 503 | `provider_unavailable` (OCR, LLM, email), `ai_unavailable_today` (the AI spending cap is reached; with `Retry-After`), `service_unavailable` (database unreachable) |
 
 Every response carries an `X-Request-ID` header, and problem bodies repeat it as `request_id`. A client may send its own `X-Request-ID` (8–64 letters, digits or hyphens); other values are replaced with a generated ID.
 
@@ -195,14 +195,15 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| POST | `/assistant/consent` | 2 | Enable/disable (`{ "enabled": true }`), records consent time |
-| GET | `/assistant/conversations` | 2 | List |
-| POST | `/assistant/conversations` | 2 | Start conversation |
-| GET | `/assistant/conversations/{id}` | 2 | Messages |
-| POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question |
-| DELETE | `/assistant/conversations/{id}` | 2 | Delete conversation |
+| GET | `/assistant/consent` | 2 | `{enabled, consent_version, consented_at, current_version}`; `enabled` is false also when the user agreed to an older consent text (built, M5B step 1) |
+| POST | `/assistant/consent` | 2 | `{ "enabled": true, "consent_version": "2026-12" }` turns it on (`422 outdated_consent_version` unless the version is current) and records version and time. `{ "enabled": false }` turns it off and **deletes all of the user's conversations at once** (D-27) (built) |
+| GET | `/assistant/conversations` | 2 | List, most recent first, `?limit=` 1–100 (built) |
+| POST | `/assistant/conversations` | 2 | Start a conversation → `201`; `403 ai_not_enabled` until turned on (built) |
+| GET | `/assistant/conversations/{id}` | 2 | The conversation with its questions and answers, oldest first (built) |
+| POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question → `201` with the answer (§3.13) (built; tools follow in step 2) |
+| DELETE | `/assistant/conversations/{id}` | 2 | Delete the conversation and its messages at once → `204` (built) |
 | POST | `/assistant/messages/{id}/confirm` | 2 | Save a transaction the assistant drafted, from the fields the user reviewed (F-47) |
-| GET | `/assistant/usage` | 2 | Today's quota usage |
+| GET | `/assistant/usage` | 2 | `{questions_today, daily_limit}`, today in the user's time zone (built) |
 
 ### Notifications
 
@@ -784,23 +785,32 @@ POST /api/v1/assistant/conversations/0193a200-7777-7abc-8def-0011223344bb/messag
 { "content": "How much did I spend on food last month compared to October?" }
 ```
 
+`201`:
+
 ```json
 {
+  "question": {
+    "id": "0193a201-7777-7abc-8def-0011223344cb",
+    "role": "user",
+    "content": "How much did I spend on food last month compared to October?",
+    "created_at": "2026-11-30T07:30:01Z"
+  },
   "message": {
     "id": "0193a201-8888-7abc-8def-0011223344cc",
     "role": "assistant",
     "content": "In November 2026 you spent ₹6,240.00 on Food & Dining, up ₹1,110.00 (21.6%) from ₹5,130.00 in October. Most of the increase came from 4 restaurant orders on weekends.",
     "created_at": "2026-11-30T07:30:05Z"
   },
-  "sources": [
-    { "tool": "get_spending_summary", "period": { "from": "2026-11-01", "to": "2026-11-30" }, "category": "Food & Dining" },
-    { "tool": "get_spending_summary", "period": { "from": "2026-10-01", "to": "2026-10-31" }, "category": "Food & Dining" }
-  ],
-  "usage": { "messages_today": 3, "daily_limit": 50 }
+  "usage": { "questions_today": 3, "daily_limit": 30 }
 }
 ```
 
-If the assistant is not enabled: `403 ai_not_enabled`. If the provider fails: `503 provider_unavailable` (the user's message is still saved).
+- The question is 1 to 1000 characters. The last 20 questions and answers of the conversation go to the model with it; transaction notes never do (D-28).
+- `403 ai_not_enabled`: the assistant is off, or the user agreed to an older consent text.
+- `429 ai_daily_limit_reached`: the user's 30 questions for today (in their time zone) are used up; `Retry-After` says when the next day starts (D-29).
+- `503 ai_unavailable_today`: the server-wide spending cap for the UTC day is reached; `Retry-After` says when it resets (D-29).
+- `503 provider_unavailable`: the question is saved but not answered, and it does not count towards the limit.
+- A `sources` list (which tool and period each figure came from) arrives with the tools in M5B step 2.
 
 ### 3.14 Notification preferences
 
@@ -834,7 +844,8 @@ Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both befor
 
 - **Answers:** questions about the user's own spending, budgets and goals, through the read-only tools in ARCHITECTURE.md §8.
 - **Logging expenses in plain language:** "Spent 450 on groceries at Fresh Mart today". A `propose_transaction` tool returns a draft (type, amount, date, category, merchant) stored in the assistant message. The app shows it as a card that opens the pre-filled quick-add form. `POST /assistant/messages/{id}/confirm` saves it with `source: "assistant"`. Nothing is written without the user's confirmation (SECURITY.md §10).
-- **Consent:** off until the user opts in (`POST /assistant/consent`, DPDP Act 2023). Turning it off stops all calls to the LLM provider. Conversations are kept 180 days, can be deleted, are included in the data export and are deleted with the account.
+- **Consent:** off until the user opts in (`POST /assistant/consent`, DPDP Act 2023). Turning it off stops all calls to the LLM provider and deletes all of the user's conversations at once (D-27). Otherwise conversations are kept 180 days after their last message, can be deleted, are included in the data export and are deleted with the account.
+- **Limits (D-29):** 30 questions per user per day, and a server-wide spending cap of US$2 per day.
 
 ## 4. Pydantic schema notes (for implementation)
 

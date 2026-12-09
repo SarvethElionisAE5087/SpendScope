@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 0.3 |
-| Date | 2026-12-02 |
+| Version | 0.4 |
+| Date | 2026-12-09 |
 | Source | Review of the six planning documents by the product owner on 2026-11-30 |
 | Related | [ARCHITECTURE.md §13](ARCHITECTURE.md#13-decisions-requiring-approval), [PRD.md](PRD.md), [DATABASE.md](DATABASE.md), [SECURITY.md](SECURITY.md), [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md) |
 
@@ -43,6 +43,10 @@ Changing an approved decision needs a new entry (or a dated update to the entry)
 | D-25 | Sub-category depth (approved 2026-12-04) | One level: a sub-category's parent is a top-level category of the same kind. | Category totals and budget roll-ups never count an amount twice, and pickers stay simple. Alternative considered: any depth. |
 | D-09 | OCR provider (approved 2026-12-08) | **Tesseract on our own server**, behind the `OcrProvider` interface. Images only (JPEG, PNG) at first; PDF bills later. | Free; receipt images and their text never leave our server, so no extra consent or Privacy Notice change. Good on UPI screenshots, weaker on crumpled paper receipts; every result is reviewed by the user before it is saved. A cloud provider (for example Azure Document Intelligence) can be added later behind the same interface, with the separate `cloud_ocr_enabled` opt-in. Alternatives considered: Azure Document Intelligence, on-device OCR (ML Kit and Windows OCR). |
 | D-12 | Hosting | Azure for Students, **Central India** (approved 2026-12-06): Container Apps for the API and the scheduled jobs; Azure Database for PostgreSQL Flexible Server, PostgreSQL 18, Burstable B1ms, 35-day backups; Log Analytics with 90-day retention. DigitalOcean Bangalore (BLR1) is the paid path for external users. | Data stays in India (D-15); managed backups and HTTPS; free to start for a student; the same container runs on both providers. See docs/DEPLOYMENT.md. |
+| D-26 | AI model tier (approved 2026-12-09) | Start with the chosen provider's **fast, low-cost tier** (Haiku-, mini- or Flash-class), as **one setting**, `AI_MODEL`. Every question uses that model. | Questions about the user's own records need tool calls and short answers, not deep reasoning, so the cheapest capable tier fits while usage is unknown. Changing the setting changes the model; nothing else depends on it. Alternative considered: a larger model by default. |
+| D-27 | Turning the AI assistant off (approved 2026-12-09) | Withdrawing AI consent **immediately and permanently deletes all of that user's AI conversations and messages** (no 30-day grace period) and stops every call to the provider. The per-question usage records (time and token counts, no message content) stay, for the daily limits in D-29. | DPDP Act 2023: processing based on consent stops when consent is withdrawn, and the data kept only for that purpose is erased. Alternative considered: keep conversations for the usual 180 days after the assistant is turned off. |
+| D-28 | Transaction notes and the AI (approved 2026-12-09) | **Never sent to the AI provider.** The assistant's tools return only aggregates, or a transaction's date, amount, type, category and merchant. | Notes are free text: they can name other people or hold anything the user typed. The assistant can answer spending questions without them. |
+| D-29 | AI usage limits (approved 2026-12-09) | **30 questions per user per day** (the user's local day) and a **server-wide spending cap of US$2 per day** (UTC day). The cap is counted from the token usage the provider reports, at configured prices. Settings: `AI_DAILY_QUESTION_LIMIT`, `AI_DAILY_SPEND_CAP_USD`; a cap of 0 turns the assistant off for everyone. | Keeps the bill (Azure for Students credit) predictable and limits abuse. Deleting conversations does not reset either limit. |
 
 ## 2. Approved directions with recommended details
 
@@ -65,10 +69,18 @@ The AI and email providers are not selected yet (D-09 OCR and D-12 hosting were 
 
 | ID | Decision | Interface kept | Development stand-in | Decide by |
 |---|---|---|---|---|
-| D-10 | AI / LLM provider | `LlmClient` (chat with tool calling, token usage reporting) | Fake client returning scripted answers | Start of the AI assistant (M5B) |
+| D-10 | AI / LLM provider | `LlmClient` (chat with tool calling, token usage reporting) | Fake client returning scripted answers | Before M5B step 5, the real provider adapter (updated 2026-12-09) |
 | D-11 | Email provider | `EmailSender.send(message)` behind the `email_outbox` table | `ConsoleEmailSender` (logs to console) | Start of M6 (email) |
 
 Criteria to use when these are decided: data-processing terms (no training on customer data, data location, retention), cost per user, accuracy for Indian receipts and formats (India is the primary market, D-15), and how easy it is to swap the provider later.
+
+**D-10 update (2026-12-09).** The owner asked for a comparison of providers that can process data **in India** before the real adapter is built, because the Privacy Notice (§5) promises that data stays in India. Candidates:
+
+- **Azure OpenAI** in Central India or South India (the owner has Azure for Students credit).
+- **Google Vertex AI** in Mumbai (`asia-south1`).
+- **Claude's API**, as a reference only. Per Anthropic's documentation on 2026-12-09, inference runs "global" or US-only, data at rest is stored in the US, and prompts and outputs are not retained by default or used for training.
+
+For each candidate, check: whether a fast, low-cost model (D-26) with tool calling is actually offered in that region, its data processing and retention terms, its price, and whether the student credit covers it. Steps 1–4 of M5B (database, consent, conversations, limits, tools, Flutter screens, drafts) are built against the fake `LlmClient`, so they do not wait for this decision.
 
 ## 6. Outstanding questions
 
@@ -88,3 +100,4 @@ Criteria to use when these are decided: data-processing terms (no training on cu
 | 2026-12-04 | Product owner approved D-24 (an in-use category cannot be deleted; archive instead) and D-25 (one level of sub-categories), both as implemented in T-201. PRD FR-05 aligned with D-24. |
 | 2026-12-06 | Product owner approved D-12: Azure for Students (Central India) for the first deployment, DigitalOcean BLR1 as the paid production path. |
 | 2026-12-08 | Product owner approved D-09: Tesseract on our own server for receipt scanning, images only at first. Receipts and the AI assistant move up to M5 (M5A, M5B); automation and email become M6. |
+| 2026-12-09 | Product owner approved D-26 (fast, low-cost model tier as one setting), D-27 (turning the assistant off deletes its conversations at once), D-28 (transaction notes are never sent to the AI) and D-29 (30 questions per user per day, US$2 per day server-wide). D-10 stays deferred until providers that process data in India are compared, before M5B step 5. |
