@@ -113,7 +113,7 @@ lib/
     ├── welcome/   [M0]        ├── auth/        [M1]         ├── onboarding/ [M1]
     ├── profile/   [M1, data]  ├── transactions/ [M2]        ├── categories/ [M2]
     ├── income_sources/ [M2]   ├── budgets/  ├── goals/      ├── dashboard/  (M3)
-    ├── reports/               ├── receipts/                 ├── assistant/
+    ├── reports/               ├── receipts/ (M5A)           ├── assistant/ (M5B)
     └── settings/
         each with:
         ├── data/          # DTOs (json_serializable/freezed), API data sources, repositories
@@ -276,6 +276,8 @@ API assistant_service:
   6. Final answer stored in ai_messages (with token usage), returned to the app.
      Streaming via Server-Sent Events can be added later.
 ```
+
+In the app (M5B step 3, `features/assistant/`): More → AI assistant shows an introduction until the user turns the assistant on in its consent screen, then the chats and today's questions left. A chat sends one question at a time and shows the answer with what it looked up. The answer is shown as plain text, never as links or formatting, because it can repeat text from the user's records.
 
 Guardrails:
 

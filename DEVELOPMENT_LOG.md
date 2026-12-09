@@ -796,3 +796,34 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - Notes and merchants never reach the model, plus a structural check of the result fields.
   - Checked by planting two leaks (every user's goals; transaction notes in the summary): the three guarding tests failed, and passed again once the code was restored.
 - **Verification:** `pytest` 885 passed (858 before); `ruff` (check and format) and `mypy --strict` clean.
+
+## 2026-12-09 – M5B step 3: the assistant in the app (T-517)
+
+- **Committed and pushed before this work:** `f5d1cfb` (backend step 2) and `aa50251` (docs) on `feature/m5b-assistant`.
+- **Where it is:** More → AI assistant (`/home/assistant`, the More tab stays selected). The consent screen (`/home/assistant/consent`) and the chats (`/home/assistant/new`, `/home/assistant/{id}`) open above the sections, so Back returns to where the user was.
+- **Data layer** (`features/assistant/data/assistant_api.dart`): consent, usage, conversations, ask. Asking waits up to 90 seconds instead of the usual 20, because an answer can take several model and tool calls.
+- **Consent screen:**
+  - What is sent to the AI provider, what is never sent (notes, single transactions, merchants and payees, name, email, date of birth, password, receipt images and their text) and what is kept (chats 180 days; all deleted when the assistant is turned off; usage records 30 days, without text).
+  - The consent text and its version (`2026-12`) live together in `ai_consent_text.dart`. Turning on sends that version.
+  - If the server asks for a version the app does not have, the switch stays off and the app asks to be updated: nobody can agree to text they were not shown.
+  - Turning off asks first ("All your AI chats will be deleted at once") and only then calls the server.
+  - When the user agreed to an older version, the screen says the terms have changed.
+- **Assistant screen:** an introduction while the assistant is off; once on, today's questions left (for example "26 of 30 questions left today", with a bar), the chats most recent first, deleting a chat after confirming, and New chat.
+- **Chat screen:**
+  - History oldest to newest, the newest just above the question box. The question shows while the answer is on its way.
+  - Answers are plain, selectable text, never links or formatting, since they can repeat text from the user's records. Below a new answer, what it looked up, for example "Looked up: Spending by category, 1 Nov 2026 – 30 Nov 2026". The server sends these with a new answer only, so older answers do not show them.
+  - A new chat shows four example questions and the "not financial advice" line. It is created on the server with the first question.
+  - Enter sends, on Windows too. Questions can be up to 1,000 characters; a counter appears after 900.
+  - The question box takes at most half the screen height, so the chat stays visible with large text or the keyboard open.
+- **Errors, as the newest entry of the chat:**
+  - Daily limit, or the server-wide cap reached: says so and when to try again. The box is turned off, with the question kept in it.
+  - Assistant turned off elsewhere: offers to turn it on.
+  - Provider down: the question was saved, so it stays in the chat.
+  - No connection: the question goes back in the box.
+  - A chat that no longer exists says so.
+- **Tests:**
+  - `test/features/assistant/assistant_test.dart` (22): consent on and off, a changed consent text, a version the app does not have, the chat list, deleting a chat, asking, suggestions, a used-up day, the five error states, accessibility in both themes, and how sources are described.
+  - Large text on a small phone: six assistant screens added. This caught the error message and question box together overflowing a 320 × 568 screen at double text size by 396 pixels, hence the half-height limit.
+- **Checked against the real backend** (fake model, `AI_PROVIDER=fake` for that run only, the dev database migrated to 0011): every response the screens read has the fields and types the app expects. Turning on, asking, listing, opening and an unknown chat (404) all worked, and turning off deleted the chat. Afterwards, starting a chat answered `403 ai_not_enabled`.
+- **Verification:** `flutter test` 235 passed (207 before); `flutter analyze` and `dart format` clean.
+- **Still open:** no device run yet (Android emulator, Windows); the consent text names "an AI provider named in the Privacy Notice" until D-10 is decided. Steps 5 and 6 must then change the text and its version on both sides, and add to Privacy Notice §3 what the consent screen lists.
