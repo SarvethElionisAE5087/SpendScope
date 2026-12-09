@@ -6,19 +6,24 @@ swapped without touching the service. Until one is chosen there are two stand-in
 - `FakeLlmClient` (AI_PROVIDER=fake, development only) always gives the same short answer.
 - `DisabledLlmClient` (AI_PROVIDER=none, the default) never answers.
 
-Tests replace `get_llm_client`. An adapter receives only what the service passes in, the
-instructions and the conversation's own messages, and must never log message text
-(docs/SECURITY.md §10). Tool calling arrives with the assistant's tools (M5B step 2, T-515).
+Tests replace `get_llm_client`. An adapter receives only what the service passes in: the
+instructions, the conversation's messages, the tool definitions and a short context line.
+It must never log message text or tool results (docs/SECURITY.md §10).
+
+The types are provider-neutral. Tool calls come back on an assistant message, and their
+results go to the model in a message of role "tool"; each adapter converts these to its
+provider's format.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from app.core.config import get_settings
 
-# Why the model stopped: it finished, it hit its length limit, or it declined to answer.
-StopReason = Literal["end_turn", "max_tokens", "refusal"]
+# Why the model stopped: it finished, it hit its length limit, it declined to answer, or
+# it asked for tools.
+StopReason = Literal["end_turn", "max_tokens", "refusal", "tool_use"]
 
 
 class LlmUnavailableError(Exception):
@@ -26,9 +31,38 @@ class LlmUnavailableError(Exception):
 
 
 @dataclass(frozen=True)
-class LlmMessage:
-    role: Literal["user", "assistant"]
+class ToolSpec:
+    """A tool the model may call. `parameters` is the JSON Schema of its arguments."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    # The provider's ID for the call, echoed back with its result.
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    call_id: str
+    # JSON text: the result, or an error the model can act on.
     content: str
+    is_error: bool = False
+
+
+@dataclass(frozen=True)
+class LlmMessage:
+    role: Literal["user", "assistant", "tool"]
+    content: str = ""
+    # On an assistant message: the tools it asked for.
+    tool_calls: tuple[ToolCall, ...] = ()
+    # On a tool message: the results, one per call.
+    tool_results: tuple[ToolResult, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -39,21 +73,39 @@ class LlmReply:
     input_tokens: int
     output_tokens: int
     model: str
+    tool_calls: tuple[ToolCall, ...] = ()
 
 
 class LlmClient(Protocol):
     name: str
 
-    def reply(self, instructions: str, messages: Sequence[LlmMessage]) -> LlmReply:
-        """The model's answer to the last user message. Raise LlmUnavailableError if the
-        provider cannot answer."""
+    def reply(
+        self,
+        instructions: str,
+        messages: Sequence[LlmMessage],
+        tools: Sequence[ToolSpec],
+        context: str,
+    ) -> LlmReply:
+        """The model's next turn: an answer, or tool calls. Raise LlmUnavailableError if the
+        provider cannot answer.
+
+        `instructions` and `tools` are the same on every request, so a provider can cache
+        them; `context` (today's date, the user's currency) changes and must be sent after
+        them.
+        """
         ...
 
 
 class DisabledLlmClient:
     name = "none"
 
-    def reply(self, instructions: str, messages: Sequence[LlmMessage]) -> LlmReply:
+    def reply(
+        self,
+        instructions: str,
+        messages: Sequence[LlmMessage],
+        tools: Sequence[ToolSpec],
+        context: str,
+    ) -> LlmReply:
         raise LlmUnavailableError("The AI assistant is switched off on this server.")
 
 
@@ -66,15 +118,23 @@ CHARACTERS_PER_TOKEN = 4
 
 
 class FakeLlmClient:
-    """Development stand-in: the same answer every time, with estimated token counts."""
+    """Development stand-in: the same answer every time, with estimated token counts. It
+    never calls tools."""
 
     name = "fake"
 
     def __init__(self, model: str) -> None:
         self.model = model
 
-    def reply(self, instructions: str, messages: Sequence[LlmMessage]) -> LlmReply:
-        characters = len(instructions) + sum(len(message.content) for message in messages)
+    def reply(
+        self,
+        instructions: str,
+        messages: Sequence[LlmMessage],
+        tools: Sequence[ToolSpec],
+        context: str,
+    ) -> LlmReply:
+        characters = len(instructions) + len(context)
+        characters += sum(len(message.content) for message in messages)
         return LlmReply(
             text=FAKE_ANSWER,
             stop_reason="end_turn",

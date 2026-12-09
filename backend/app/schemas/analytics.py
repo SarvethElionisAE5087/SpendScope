@@ -60,6 +60,19 @@ class Dashboard(BaseModel):
     recent_transactions: list[RecentTransaction]
 
 
+class PeriodTotals(BaseModel):
+    """Income and spending over any period, both dates inclusive (used by the AI assistant)."""
+
+    date_from: date
+    date_to: date
+    currency: str
+    income_total: MoneyOutput
+    expense_total: MoneyOutput
+    net: MoneyOutput
+    savings_rate_percent: str | None
+    transaction_count: int
+
+
 class SpendingByCategory(BaseModel):
     date_from: date = Field(serialization_alias="from")
     date_to: date = Field(serialization_alias="to")

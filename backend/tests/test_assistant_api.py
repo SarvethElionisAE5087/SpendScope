@@ -211,7 +211,7 @@ def test_a_question_is_answered_and_both_are_kept(
     detail = chatter.conversation(conversation).json()
     assert [m["id"] for m in detail["messages"]] == [body["question"]["id"], body["message"]["id"]]
     assert detail["title"] == "How much did I spend on food last month?"
-    instructions, messages = llm_client.calls[0]
+    instructions, messages = llm_client.calls[0].instructions, llm_client.calls[0].messages
     assert instructions == assistant_service.INSTRUCTIONS
     assert [(m.role, m.content) for m in messages] == [
         ("user", "How much did I spend on food last month?")
@@ -227,7 +227,7 @@ def test_earlier_questions_and_answers_go_to_the_model_in_order(
 
     chatter.ask(conversation, "And in October?")
 
-    _, messages = llm_client.calls[1]
+    messages = llm_client.calls[1].messages
     assert [(m.role, m.content) for m in messages] == [
         ("user", "Food in November?"),
         ("assistant", "₹6,240.00 in November."),
@@ -243,7 +243,7 @@ def test_only_the_latest_messages_go_to_the_model(
     for number in range(3):
         chatter.ask(conversation, f"Question {number}")
 
-    _, messages = llm_client.calls[-1]
+    messages = llm_client.calls[-1].messages
     assert [m.content for m in messages] == ["Question 1", DEFAULT_ANSWER, "Question 2"]
 
 

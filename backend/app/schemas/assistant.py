@@ -6,7 +6,7 @@ server).
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -65,7 +65,16 @@ class UsageRead(BaseModel):
     daily_limit: int
 
 
+class SourceRead(BaseModel):
+    """A tool the answer is based on, with the period or month it looked at."""
+
+    tool: str
+    arguments: dict[str, Any]
+
+
 class AnswerRead(BaseModel):
     question: MessageRead
     message: MessageRead
+    # The tool calls that returned figures, in the order the model made them.
+    sources: list[SourceRead]
     usage: UsageRead
