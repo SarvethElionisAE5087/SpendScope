@@ -29,6 +29,13 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- SpendScope has no deep links. Flutter would otherwise take a shared image's
+                 content:// address for a route and the router would replace the scanner with
+                 the dashboard (found in the device check on 2026-12-09). -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
