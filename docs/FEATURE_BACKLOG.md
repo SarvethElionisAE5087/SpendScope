@@ -32,7 +32,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 **Status (2026-12-08):** M4 is merged into `main` (the signed Android bundle was verified first). The T-404 hosting scaffolding is merged too; the live Azure deployment waits until after M5, so M5's migrations are built and tested locally first. M5A is in progress on `feature/m5-ocr-ai`. On the server, T-508 (upload and private storage), T-509 (Tesseract reading and the receipt parser), T-519 (UPI screenshots) and the server part of T-521 are done; the Flutter capture and review screens (T-510, T-520) are built and wait for the owner's device test with real paper receipts.
 
-**Status (2026-12-09):** M5A's Android checks passed on the emulator (share, gallery, camera); the Windows check is the owner's. M5B started on `feature/m5b-assistant` with decisions D-26 – D-29, in six steps: (1) database, consent, conversations and limits with a fake model — done; (2) read-only tools and isolation tests; (3) Flutter consent and chat screens; (4) expense drafts (T-522); (5) the real provider adapter, after comparing providers that process data in India (D-10), and the injection and hallucination tests (T-518); (6) Privacy Notice and terms.
+**Status (2026-12-09):** M5A's Android checks passed on the emulator (share, gallery, camera); the Windows check is the owner's. M5B started on `feature/m5b-assistant` with decisions D-26 – D-29, in six steps: (1) database, consent, conversations and limits with a fake model — done; (2) read-only tools and isolation tests — done; (3) Flutter consent and chat screens; (4) expense drafts (T-522); (5) the real provider adapter, after comparing providers that process data in India (D-10), and the injection and hallucination tests (T-518); (6) Privacy Notice and terms.
 
 **Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites. Since 2026-12-08 they are in M6, after receipts and the AI assistant; pull T-504 and T-505 forward if a public launch is wanted sooner.
 
@@ -139,7 +139,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-512 | F-23 | Monthly report email (opt-in) | P1 | S |
 | T-513 | F-29 | Advanced analytics (year view, merchants, averages) | P1 | M |
 | T-514 | F-27 | LlmClient interface + provider adapter (interface with fake and disabled clients **built** 2026-12-09; the provider adapter waits for D-10, M5B step 5) | P0 | M |
-| T-515 | F-27 | Scoped read-only tools + isolation tests (model cannot reach other users) | P0 | M |
+| T-515 | F-27 | Scoped read-only tools + isolation tests (model cannot reach other users) (**built** 2026-12-09, M5B step 2: spending summary, category breakdown, budget status, goal progress; no IDs, notes never sent, D-28) | P0 | M |
 | T-516 | F-27 | Conversations, consent, quotas, retention (**built** 2026-12-09, M5B step 1: consent with its version; turning off deletes the conversations, D-27; 30 questions per user per day and a US$2 daily cap, D-29; 180-day conversation and 30-day usage purge) | P0 | M |
 | T-517 | F-27 | Flutter: chat UI, consent screen | P0 | M |
 | T-518 | F-27 | Prompt-injection and hallucination test set | P1 | S |

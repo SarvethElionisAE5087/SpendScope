@@ -260,9 +260,15 @@ API assistant_service:
   1. Check user consent (current consent version) and the daily limits (D-29); save the question.
   2. Build prompt: system instructions + recent conversation turns + user message.
      No raw financial data is pre-loaded beyond a small profile summary (currency, time zone).
-  3. Call LLM via LlmClient with a fixed set of read-only tools:
-       get_spending_summary(start, end, group_by), list_transactions(filters, limit≤50),
-       get_budget_status(month), get_goal_progress(), get_income_summary(start, end)
+  3. Call LLM via LlmClient with a fixed set of read-only tools (built in M5B step 2,
+     app/services/assistant_tools.py):
+       get_spending_summary(start_date, end_date)    income, spending, net, savings rate
+       get_category_breakdown(start_date, end_date)  spending per main category
+       get_budget_status(month)                      this month or earlier
+       get_goal_progress()
+     A period is at most 366 days. No tool lists single transactions (list_transactions
+     was left out: it would send merchants, which come from OCR text, and invites notes).
+     At most 6 model calls and 10 tool calls per question.
   4. When the model calls a tool, the backend executes it with the authenticated user_id
      bound by the server. The model never supplies or sees a user_id.
   5. Tool results are minimised (aggregates, rounded where possible, no email or account identifiers,

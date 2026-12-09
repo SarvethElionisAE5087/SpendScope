@@ -765,3 +765,34 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - Three settings tests were added.
   - `pytest` 858 passed (814 before); `ruff` (check and format) and `mypy --strict` clean.
 - **Still to do for M5B step 1's users:** nothing runs in the app yet (step 3). To try the API locally, set `AI_PROVIDER=fake` in the repository-root `.env`; it is `none` there now.
+
+## 2026-12-09 – M5B step 2: the assistant's read-only tools (T-515)
+
+- **Committed and pushed before this work:** `a7fcb90` (docs and decisions) and `6fa1cc1` (backend step 1) on `feature/m5b-assistant`.
+- **Tools** (`app/services/assistant_tools.py`), as the owner listed them:
+  - `get_spending_summary(start_date, end_date)`: income, spending, net, savings rate and number of transactions. It uses a new `analytics_service.period_totals`, built on the same user-scoped queries as the dashboard.
+  - `get_category_breakdown(start_date, end_date)`: spending per main category (sub-categories rolled in, D-25), largest first, with shares.
+  - `get_budget_status(month)`: each category budget and the overall budget, with spent, remaining, percentage used and status (`ok`, `warning`, `exceeded`).
+  - `get_goal_progress()`: target, saved, remaining, percentage, status and target date.
+- **Safety rules:**
+  - The tools are bound to the signed-in user (`ToolBox(db, user)`) and take no IDs. An extra argument such as `user_id` is an error.
+  - They return totals and names only: no single transactions, no merchants, no notes (D-28).
+  - Periods are at most 366 days, from 2000 on.
+  - A budget month must be this month or earlier, because reading a month fills in its repeating budgets.
+  - A bad call goes back to the model as an error result (field and message, never the values sent), so the model can correct it.
+  - `list_transactions` and `get_income_summary` from the original plan were left out. The first would send merchants, which can come from OCR text, and invites notes; income is already in the spending summary.
+- **Model interface:** `LlmClient.reply` now takes the tool definitions and a `context` line (today's date in the user's time zone, the user's currency). Provider-neutral `ToolSpec`, `ToolCall` and `ToolResult` types, with results sent in a message of role `tool`. The fixed instructions no longer hold anything that changes, so a provider can cache them.
+- **Tool loop:**
+  - At most 6 model calls (5 rounds of tools, then the answer) and 10 tool calls per question. A model that never stops gets a fixed "couldn't finish" answer.
+  - Tokens of every call are added up for the limits.
+  - Each tool call is stored as a hidden `tool` message (validated arguments and result); it is never shown and never sent again with later questions.
+  - The answer now has `sources`: the tool calls that returned figures, with their period or month.
+  - A provider failure after tools had already used tokens still counts those tokens.
+- **Instructions:** look figures up with the tools and use only their figures; say when a question needs single transactions, merchants or notes; name the period; write amounts in the user's currency.
+- **Tests** (`tests/test_assistant_tools.py`, 27):
+  - What each tool returns, and the sources and hidden tool messages.
+  - Bad calls (9 kinds) and both limits.
+  - Two users: the tools reach only the signed-in user's data, and a `user_id` argument is rejected.
+  - Notes and merchants never reach the model, plus a structural check of the result fields.
+  - Checked by planting two leaks (every user's goals; transaction notes in the summary): the three guarding tests failed, and passed again once the code was restored.
+- **Verification:** `pytest` 885 passed (858 before); `ruff` (check and format) and `mypy --strict` clean.

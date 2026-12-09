@@ -200,7 +200,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/assistant/conversations` | 2 | List, most recent first, `?limit=` 1–100 (built) |
 | POST | `/assistant/conversations` | 2 | Start a conversation → `201`; `403 ai_not_enabled` until turned on (built) |
 | GET | `/assistant/conversations/{id}` | 2 | The conversation with its questions and answers, oldest first (built) |
-| POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question → `201` with the answer (§3.13) (built; tools follow in step 2) |
+| POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question → `201` with the answer and its sources (§3.13) (built, with the read-only tools) |
 | DELETE | `/assistant/conversations/{id}` | 2 | Delete the conversation and its messages at once → `204` (built) |
 | POST | `/assistant/messages/{id}/confirm` | 2 | Save a transaction the assistant drafted, from the fields the user reviewed (F-47) |
 | GET | `/assistant/usage` | 2 | `{questions_today, daily_limit}`, today in the user's time zone (built) |
@@ -801,6 +801,10 @@ POST /api/v1/assistant/conversations/0193a200-7777-7abc-8def-0011223344bb/messag
     "content": "In November 2026 you spent ₹6,240.00 on Food & Dining, up ₹1,110.00 (21.6%) from ₹5,130.00 in October. Most of the increase came from 4 restaurant orders on weekends.",
     "created_at": "2026-11-30T07:30:05Z"
   },
+  "sources": [
+    { "tool": "get_category_breakdown", "arguments": { "start_date": "2026-11-01", "end_date": "2026-11-30" } },
+    { "tool": "get_category_breakdown", "arguments": { "start_date": "2026-10-01", "end_date": "2026-10-31" } }
+  ],
   "usage": { "questions_today": 3, "daily_limit": 30 }
 }
 ```
@@ -809,8 +813,9 @@ POST /api/v1/assistant/conversations/0193a200-7777-7abc-8def-0011223344bb/messag
 - `403 ai_not_enabled`: the assistant is off, or the user agreed to an older consent text.
 - `429 ai_daily_limit_reached`: the user's 30 questions for today (in their time zone) are used up; `Retry-After` says when the next day starts (D-29).
 - `503 ai_unavailable_today`: the server-wide spending cap for the UTC day is reached; `Retry-After` says when it resets (D-29).
-- `503 provider_unavailable`: the question is saved but not answered, and it does not count towards the limit.
-- A `sources` list (which tool and period each figure came from) arrives with the tools in M5B step 2.
+- `503 provider_unavailable`: the question is saved but not answered. It does not count towards the limit, unless the model had already used tokens looking figures up.
+- `sources`: the tool calls that returned figures, with the period or month each looked at (M5B step 2).
+- **Tools (M5B step 2, ARCHITECTURE.md §8):** `get_spending_summary` and `get_category_breakdown` (a period of at most 366 days, from 2000 on), `get_budget_status` (one month, this month or earlier) and `get_goal_progress`. They are bound to the signed-in user and take no IDs. They return totals, category and goal names and budgets, never single transactions, merchants or notes (D-28). A bad call goes back to the model as an error. Per question: at most 6 model calls and 10 tool calls. Tool calls are stored as hidden `tool` messages and are not sent again with later questions.
 
 ### 3.14 Notification preferences
 
