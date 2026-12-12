@@ -294,24 +294,61 @@ def test_saving_uses_the_fields_the_user_reviewed(
     meera: Logger, llm_client: ScriptedLlmClient
 ) -> None:
     draft = draft_of(meera, llm_client)
+    yesterday = (meera.today - timedelta(days=1)).isoformat()
 
-    # The user changed the amount and added a note in the form.
-    response = meera.confirm(draft["id"], amount="500.00", note="Weekly shop")
+    # The user changed every field in the form and added a note.
+    response = meera.confirm(
+        draft["id"],
+        amount="475.00",
+        occurred_on=yesterday,
+        category_id=meera.trips,
+        merchant="Corner Shop",
+        note="Weekly shop",
+    )
 
     assert response.status_code == 201, response.text
     saved = response.json()
     assert response.headers["Location"] == f"/api/v1/transactions/{saved['id']}"
     assert (saved["source"], saved["amount"], saved["note"]) == (
         "assistant",
-        "500.00",
+        "475.00",
         "Weekly shop",
     )
-    assert saved["category"]["id"] == meera.kirana
+    assert saved["category"]["id"] == meera.trips
     assert [t["id"] for t in meera.transactions()] == [saved["id"]]
+    # The card then shows what was saved, not what the assistant proposed.
+    assert meera.drafts() == [
+        {
+            "id": draft["id"],
+            "type": "expense",
+            "amount": "475.00",
+            "currency": "INR",
+            "occurred_on": yesterday,
+            "category": {"id": meera.trips, "name": "Trips", "icon": None, "color": None},
+            "merchant": "Corner Shop",
+            "status": "confirmed",
+            "transaction_id": saved["id"],
+        }
+    ]
+
+
+def test_a_draft_saved_as_income_shows_as_income(
+    meera: Logger, llm_client: ScriptedLlmClient
+) -> None:
+    draft = draft_of(meera, llm_client)
+
+    saved = meera.confirm(
+        draft["id"], type="income", amount="5000.00", category_id=None, merchant=None
+    )
+
+    assert saved.status_code == 201, saved.text
     (shown,) = meera.drafts()
-    assert (shown["status"], shown["transaction_id"]) == ("confirmed", saved["id"])
-    # The draft itself keeps what the assistant proposed.
-    assert shown["amount"] == "450.00"
+    assert (shown["type"], shown["amount"], shown["category"], shown["merchant"]) == (
+        "income",
+        "5000.00",
+        None,
+        None,
+    )
 
 
 def test_a_draft_is_saved_only_once(meera: Logger, llm_client: ScriptedLlmClient) -> None:

@@ -526,9 +526,10 @@ def confirm_draft(
     db: Session, user: User, draft_id: uuid.UUID, fields: Mapping[str, object]
 ) -> Transaction:
     """Save a draft as a transaction (`source = 'assistant'`) from the fields the user
-    reviewed, which may differ from the draft, and mark the draft saved, in one commit.
-    Nothing goes to the AI provider, so this works without a current consent; a draft is
-    gone once its conversation is deleted."""
+    reviewed, which may differ from the draft, and mark the draft saved, in one commit. The
+    draft then holds what was saved, so its card shows that. Nothing goes to the AI provider,
+    so this works without a current consent; a draft is gone once its conversation is
+    deleted."""
     call = repo.get_draft_for_update(db, user.id, draft_id, DRAFT_TOOL)
     if call is None or _draft(call) is None:
         db.rollback()
@@ -541,10 +542,26 @@ def confirm_draft(
         )
     transaction = transaction_service.add_transaction(db, user, fields, source="assistant")
     # A new dict, so that the JSONB column is written.
-    call.tool_payload = payload | {"status": "confirmed", "transaction_id": str(transaction.id)}
+    call.tool_payload = payload | {
+        "draft": _saved_draft(transaction),
+        "status": "confirmed",
+        "transaction_id": str(transaction.id),
+    }
     db.commit()
     logger.info("Assistant draft saved", extra={"draft_id": str(call.id)})
     return transaction
+
+
+def _saved_draft(transaction: Transaction) -> dict[str, Any]:
+    """A saved draft's fields as the user saved them; like any draft, never the note (D-28)."""
+    return {
+        "type": transaction.type,
+        "amount": f"{transaction.amount:.2f}",
+        "currency": transaction.currency,
+        "occurred_on": transaction.occurred_on.isoformat(),
+        "category_id": str(transaction.category_id) if transaction.category_id else None,
+        "merchant": transaction.merchant,
+    }
 
 
 def _record_usage(counted: AiUsage, turn: _Turn) -> None:
