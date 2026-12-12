@@ -30,7 +30,8 @@ Map<String, dynamic> chatWith(List<Map<String, dynamic>> drafts) => {
 };
 
 /// Signs in and opens the chat "c1", whose answer holds [drafts]. Saving the
-/// draft "d1" marks it saved on the fake server, as the real one does.
+/// draft "d1" marks it saved with the amount sent on the fake server, as the
+/// real one does.
 Future<FakeBackend> openChat(
   WidgetTester tester, {
   List<Map<String, dynamic>>? drafts,
@@ -58,7 +59,12 @@ Future<FakeBackend> openChat(
       current = [
         for (final draft in current)
           draft['id'] == 'd1'
-              ? {...draft, 'status': 'confirmed', 'transaction_id': 't9'}
+              ? {
+                  ...draft,
+                  'amount': (request.data as Map<String, dynamic>)['amount'],
+                  'status': 'confirmed',
+                  'transaction_id': 't9',
+                }
               : draft,
       ];
       return FakeResponse(
@@ -139,8 +145,11 @@ void main() {
       'note': 'Weekly shop',
     });
     expect(find.text('Expense added from the chat'), findsOneWidget);
-    // Back in the chat, which now shows the draft as saved.
+    // Back in the chat, which now shows the draft as saved, with the amount
+    // saved rather than the one drafted.
     expect(find.text('Expense saved'), findsOneWidget);
+    expect(find.text('₹500.00'), findsOneWidget);
+    expect(find.text('₹450.00'), findsNothing);
     expect(find.text('View transaction'), findsOneWidget);
     expect(find.text('Review and save'), findsNothing);
   });

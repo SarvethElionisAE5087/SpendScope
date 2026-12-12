@@ -234,6 +234,27 @@ void main() {
     });
   });
 
+  testWidgets('Delete appears when the transaction is the last to load', (
+    tester,
+  ) async {
+    // As on a device: categories and profile are ready first, so nothing
+    // else redraws the screen once the transaction arrives.
+    final backend = await openForm(tester, edit: true);
+    await tapAndSettle(tester, find.byType(BackButton));
+    final release = backend.hold('GET', 'transactions/t1');
+
+    await tester.tap(find.text('Fresh Mart'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.widgetWithText(AppBar, 'Edit transaction'), findsOneWidget);
+    expect(find.byTooltip('Delete'), findsNothing);
+
+    release.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Delete'), findsOneWidget);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('accessible in the ${brightness.name} theme', (tester) async {
       final semantics = tester.ensureSemantics();

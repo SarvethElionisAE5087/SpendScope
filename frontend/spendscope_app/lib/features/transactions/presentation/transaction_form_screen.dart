@@ -105,7 +105,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
   Future<Transaction?> _load() async {
     final t = await _api.get(widget.transactionId!);
-    _original = t;
     _type = t.type;
     _date = t.occurredOn;
     _categoryId = t.category?.id;
@@ -114,6 +113,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     _amount.text = t.amount.toApi();
     _merchant.text = t.merchant ?? '';
     _note.text = t.note ?? '';
+    // The FutureBuilder redraws only the form; the app bar, with Delete,
+    // must be redrawn here.
+    if (mounted) {
+      setState(() => _original = t);
+    }
     return t;
   }
 
