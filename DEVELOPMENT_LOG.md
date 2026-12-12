@@ -861,3 +861,15 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - Cleaned up afterwards: the test transaction deleted, the assistant turned off.
 - **Verification:** `pytest` 934 passed (885 before; the route-wide suites now also cover the confirm route); `ruff` (check and format) and `mypy --strict` clean; migration 0012 checked up and down on the test database (no schema differences). `flutter test` 245 passed (235 before); `flutter analyze` and `dart format` clean.
 - **Next:** the device check of the whole chat and expense-logging flow (Android emulator and Windows), then step 5 (compare providers that process data in India, D-10).
+
+## 2026-12-12 – M5B step 4: device check and two fixes
+
+- **Committed and pushed before this work:** `5963ed4` (backend), `ec6e6d6` (app) and `5300005` (docs) on `feature/m5b-assistant`.
+- **Device check (Android emulator, fake model, test account, 9–10 December): passed.** Consent, asking, a draft from "Spent 450 on groceries at Fresh Mart", saving it with the amount changed to 475, viewing the saved transaction, turning the assistant off, and the chat and draft surviving a restart. Cleaned up afterwards. The Windows check stopped early because the app was signed in to a non-test account in use at the time.
+- **Fix 1 (new in step 4): a saved draft's card showed the drafted amount.** After saving ₹475.00 the card still said ₹450.00, because a saved draft kept what the assistant proposed. Saving now replaces the stored draft with the fields as saved (type, amount, currency, date, category, merchant; never the note), so the card matches the transaction. Server only: the app already reloads the chat after saving.
+- **Fix 2 (since M2): Delete was often missing when opening a transaction.** The button is in the app bar, outside the `FutureBuilder` that waits for the transaction, and loading set `_original` without `setState`. Delete appeared only if something else redrew the screen afterwards, which the tests did (categories arrived after the transaction) but a device often did not. Loading now calls `setState`.
+- **Tests:**
+  - `tests/test_assistant_drafts.py` (36): saving with every field changed shows the saved values on the draft; a draft saved as income shows as income. Both failed on the old code.
+  - App: the fake backend can hold one reply (`FakeBackend.hold`), so a test can make it arrive last. New test: Delete appears when the transaction is the last to load; it failed on the old code. The draft test now also checks the card shows the saved amount.
+- **Verification:** `pytest` 935 passed (934 before); `ruff` (check and format) and `mypy --strict` clean. `flutter test` 246 passed (245 before); `flutter analyze` and `dart format` clean.
+- **Still open:** the Windows screens check, and D-10 (the owner is checking Azure OpenAI quota in South India on their student subscription).

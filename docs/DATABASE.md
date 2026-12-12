@@ -415,7 +415,7 @@ Built in migration `0011` (M5B step 1). A deleted conversation is erased at once
 
 The composite foreign key `(user_id, conversation_id)` has `ON DELETE CASCADE`: messages go with their conversation.
 
-A transaction drafted by the assistant (F-47, built in M5B step 4) is kept in the `tool_payload` of the hidden `tool` message of its `propose_transaction` call, next to the call's arguments and result: `{call_id, arguments, is_error, result, draft: {type, amount, currency, occurred_on, category_id, merchant}, status: proposed|confirmed, transaction_id}`. The message's `id` is the draft's ID. No separate table is needed; confirming creates the transaction with `source = 'assistant'` and sets `status` and `transaction_id`, under a row lock so a draft is saved once. A draft never holds a note (D-28).
+A transaction drafted by the assistant (F-47, built in M5B step 4) is kept in the `tool_payload` of the hidden `tool` message of its `propose_transaction` call, next to the call's arguments and result: `{call_id, arguments, is_error, result, draft: {type, amount, currency, occurred_on, category_id, merchant}, status: proposed|confirmed, transaction_id}`. The message's `id` is the draft's ID. No separate table is needed; confirming creates the transaction with `source = 'assistant'` and sets `status` and `transaction_id`, under a row lock so a draft is saved once. It also replaces `draft` with the fields as saved (the user may have changed them), so the card shows what was saved. A draft never holds a note (D-28).
 
 Retention: 180 days after the conversation's last message; deleted with the account.
 
