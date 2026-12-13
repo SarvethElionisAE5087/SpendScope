@@ -141,7 +141,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await scrollTo(tester, find.text('Consent text version 2026-12'));
+      await scrollTo(tester, find.text('Consent text version 2026-12-13'));
       expect(tester.widget<SwitchListTile>(consentSwitch).value, isFalse);
       expect(backend.requestsTo('POST', 'assistant/consent'), isEmpty);
 
@@ -149,7 +149,7 @@ void main() {
 
       expect(backend.lastBody('POST', 'assistant/consent'), {
         'enabled': true,
-        'consent_version': '2026-12',
+        'consent_version': '2026-12-13',
       });
       expect(find.text('AI assistant turned on'), findsOneWidget);
       // Back on the assistant, now with today's questions and no chats.

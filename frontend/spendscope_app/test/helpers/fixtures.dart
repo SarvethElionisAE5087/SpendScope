@@ -1,4 +1,5 @@
 import 'package:spendscope_app/core/storage/token_store.dart';
+import 'package:spendscope_app/features/assistant/presentation/ai_consent_text.dart';
 
 import 'fake_backend.dart';
 
@@ -198,7 +199,7 @@ Map<String, dynamic> goalJson({
 Map<String, dynamic> aiConsentJson({
   bool enabled = false,
   String? version,
-  String current = '2026-12',
+  String current = AiConsentText.version,
 }) => {
   'enabled': enabled,
   'consent_version': version ?? (enabled ? current : null),
