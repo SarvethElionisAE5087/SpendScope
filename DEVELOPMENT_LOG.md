@@ -951,3 +951,16 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - App: `legal_test.dart` checks that both bundled documents state `currentTermsVersion`.
 - **Verification:** `pytest` 996 passed and 10 skipped (the live set; 983 before); `ruff` (check and format) and `mypy --strict` clean. `flutter test` 247 passed (246 before); `flutter analyze` and `dart format` clean.
 - **Next:** M5B is built. Before merging into `main`: the Windows screens check left from step 4. Optionally, a device check of the new-terms screen and of the assistant on Gemini with a test account.
+
+## 2026-12-13 – M5B: Windows check (owner)
+
+- The owner ran the Windows debug build against the local backend (Gemini free tier) with the test account `e2e-m1@example.test` and invented data. All five parts passed:
+  - **A. Terms `2026-12-13`:** the updated-terms screen appeared, both documents opened with the Gemini wording, and once accepted the prompt did not return.
+  - **B. Assistant off:** no Gemini calls in the backend log.
+  - **C. Consent and chat with live Gemini:**
+    - The consent text `2026-12-13` showed, and answers came from the model.
+    - The saved draft's card showed ₹475.00 (step 4 fix 1), and Delete sat in the transaction's top bar (step 4 fix 2).
+    - It asked for a missing amount and declined other topics, and the chat was still there when reopened.
+  - **D. Resizing:** a navigation rail when wide and a bottom bar under 600 px, with no overflow and the question box always visible.
+  - **E. Turning the assistant off** deleted the chats at once.
+- This closes the Windows check left open since step 4. M5B is ready to merge into `main`.
