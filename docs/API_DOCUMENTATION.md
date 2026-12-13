@@ -99,7 +99,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/users/me/profile` | M | Financial profile |
 | PATCH | `/users/me/profile` | M | Update profile (partial; currency, time zone and locale cannot be cleared) |
 | POST | `/users/me/onboarding/complete` | M | Mark onboarding done |
-| POST | `/users/me/terms` | done | Accept the current terms and privacy notice: `{ "version": "2026-12", "confirmed_adult": true }` → the updated user (T-407); another version returns `422` |
+| POST | `/users/me/terms` | done | Accept the current terms and privacy notice: `{ "version": "2026-12-13", "confirmed_adult": true }` → the updated user (T-407); another version returns `422` |
 | POST | `/users/me/export` | done | Download all personal data as one JSON file (synchronous in MVP) |
 | DELETE | `/users/me` | done | Delete the account (password required; 30-day grace period) |
 
@@ -229,7 +229,7 @@ Content-Type: application/json
   "password": "example-only-N0t-a-real-password",
   "display_name": "Asha",
   "device_name": "Android – Pixel 7",
-  "accepted_terms_version": "2026-12",
+  "accepted_terms_version": "2026-12-13",
   "confirmed_adult": true
 }
 ```

@@ -924,3 +924,30 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
     - It drafted the expense, first trying "Food", then "Ravi Food" from the list the server returned. It asked for the lunch's amount, declined the poem, and declined to give investment advice.
 - **Still open:**
   - Step 6: the Privacy Notice must name the Gemini API, say that data may be processed outside India (its §5 promises India today), and get a new terms version.
+
+## 2026-12-13 – M5B step 6: Privacy Notice and terms, version 2026-12-13
+
+- **Committed and pushed before this work:** `882a920`, `a564ef3` and `6437fa5` (step 5) on `feature/m5b-assistant`.
+- **Privacy Notice and Terms, version `2026-12-13`** (docs/legal, copied to the app's `assets/legal`):
+  - "In short": if the AI assistant is on, questions and the figures needed to answer them go to Google's Gemini API, which may process them outside India.
+  - §3 names Google's Gemini API (Google LLC) and lists what is sent and never sent, as the AI consent screen does. Google uses it to answer and does not use it to improve its products. It keeps messages and answers 55 days to detect misuse, and authorised Google employees may review flagged ones.
+  - §4 lists Google as the second service provider, only when the assistant is on.
+  - §5 makes the assistant the exception to "stored in India": what §3 lists may be processed, and kept 55 days, in any country where Google or its agents have facilities. Keeping the assistant off keeps everything in India.
+  - §6 adds Google's 55-day copies.
+  - Terms §6: the assistant uses the Gemini API, which may process questions outside India.
+  - The notice describes the **paid** Gemini API, as real users get it. Existing accounts are asked to accept the new version in the app (T-407).
+- **The line between development and production:**
+  - The AI consent text `2026-12-13` describes the free tier used in development, so it does not match Privacy Notice §3.
+  - `FREE_TIER_AI_CONSENT_VERSIONS` in `app/core/legal.py` names that text. `check_ai_consent_for_production`, called by `create_app`, stops a production server with `AI_PROVIDER=gemini` while it is current.
+  - Step 5 already refuses prices of 0 in production. Together, real users' data can reach Gemini only on the paid tier, and only after a paid-plan consent text exists.
+  - DEPLOYMENT.md §7 has a table of both sides, what enforces the line, and the steps before real users.
+- **Legal review checklist** (`docs/legal/REVIEW_CHECKLIST.md`):
+  - The AI provider item.
+  - Two questions for the lawyer: the transfer outside India under DPDP Act §16, and Google's "not for consumer use" and "financial advice" wording.
+  - Three statements checked against the code.
+- **Tests:**
+  - `tests/test_legal_documents.py` (13): both documents state `CURRENT_TERMS_VERSION`. The notice names the Gemini API (§3), Google (§4), processing outside India (§5) and the 55 days (§6), and lists what is never sent. The terms point to the Gemini API.
+  - The same file checks the startup line: the current consent text is a free-tier one, production refuses it (also through `create_app`), and production accepts a paid-plan version. Development, or no provider, is fine.
+  - App: `legal_test.dart` checks that both bundled documents state `currentTermsVersion`.
+- **Verification:** `pytest` 996 passed and 10 skipped (the live set; 983 before); `ruff` (check and format) and `mypy --strict` clean. `flutter test` 247 passed (246 before); `flutter analyze` and `dart format` clean.
+- **Next:** M5B is built. Before merging into `main`: the Windows screens check left from step 4. Optionally, a device check of the new-terms screen and of the assistant on Gemini with a test account.

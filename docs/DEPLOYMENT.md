@@ -203,9 +203,18 @@ These are required before anyone outside the team signs up:
 - [ ] A database login for the API that owns only the `spendscope` database, instead of the server admin `spendscope_admin`. A leaked `DATABASE_URL` then exposes one database, not the whole server.
 - [ ] Email verification and password reset (T-505, D-21) before public release.
 
-Before turning on the AI assistant (M5B, D-10):
-- [ ] The **paid tier** of the Gemini API (Cloud Billing on the API key's project), never the free tier: Google's terms forbid personal information on the free tier, and there it may use prompts to improve its products. Then a new AI consent text and version, because the current one (2026-12-13) describes the free tier.
-- [ ] Privacy Notice names Google's Gemini API and what it receives, and says data may be processed outside India (M5B step 6), with a new terms version.
+Before turning on the AI assistant (M5B, D-10). Development and tests use Gemini's **free tier**, with invented data only; real users get the **paid tier**. The app enforces the line: in production it refuses to start with prices of 0, or with the free-tier AI consent text.
+
+| | Development and tests | Production (real users) |
+|---|---|---|
+| Gemini tier | Free: prices `0` | Paid: Cloud Billing on the API key's project; prices above 0 |
+| Data sent to Google | Invented test data only: Google's free-tier terms forbid personal information | Real users' minimised data, as Privacy Notice §3 lists |
+| AI consent text | Version `2026-12-13`, which describes the free tier | A new version that describes the paid plan, as Privacy Notice §3 does |
+| Enforced by | — | `app/core/config.py` (prices) and `check_ai_consent_for_production` in `app/core/legal.py`; tested in `tests/test_config.py` and `tests/test_legal_documents.py` |
+
+- [x] Privacy Notice and Terms version `2026-12-13` name Google's Gemini API, what it receives and that assistant data may be processed outside India (M5B step 6). Existing accounts accept it in the app.
+- [ ] The **paid tier** of the Gemini API (Cloud Billing on the API key's project). Never the free tier: Google's terms forbid personal information on it, and there it may use prompts to improve its products.
+- [ ] A **new AI consent text and version** on both sides (`ai_consent_text.dart` and `CURRENT_AI_CONSENT_VERSION`) that describes the paid plan as Privacy Notice §3 does: no use to improve Google's products, 55 days for misuse checks, processing outside India. Keep `2026-12-13` in `FREE_TIER_AI_CONSENT_VERSIONS`, so the free-tier text can never come back in production. `test_the_current_ai_consent_text_describes_the_free_tier` then fails on purpose: replace it with a test of the new text.
 - [ ] Set `AI_PROVIDER=gemini`, `AI_MODEL` and the paid prices `AI_INPUT_USD_PER_MTOK` / `AI_OUTPUT_USD_PER_MTOK` (0.30 / 2.50 for `gemini-3.5-flash-lite` on 2026-12-13), and store `AI_API_KEY` as a Container Apps secret (`secretref:ai-api-key`). The app refuses the free tier's prices of 0 in production.
 - [ ] A budget alert on the Google Cloud billing account, in addition to the US$2 daily cap the app enforces (D-29).
 
