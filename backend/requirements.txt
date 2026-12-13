@@ -19,3 +19,6 @@ tzdata==2026.6
 # and re-encode them without EXIF metadata such as GPS location (docs/SECURITY.md §7).
 python-multipart==0.0.34
 pillow==13.0.0
+# HTTP client for the AI provider, Google's Gemini REST API (D-10, T-514). Already used by
+# the tests; no provider SDK is needed.
+httpx==0.29.0

@@ -93,8 +93,10 @@ class DraftArguments(_Arguments):
     category: str | None = Field(
         default=None,
         max_length=130,
-        description="The name of one of the user's categories that fits, e.g. Groceries. "
-        "Leave it out if none clearly fits; the user picks one when saving.",
+        description="The category the user named, e.g. Groceries, or else one of theirs that "
+        "clearly fits. The server matches it to the user's categories and, if none matches, "
+        "answers with their names. Leave it out only if the user named none and none clearly "
+        "fits; the user picks one when saving.",
     )
     merchant: Merchant | None = Field(
         default=None, description="Who was paid, or who paid, if the user said so."

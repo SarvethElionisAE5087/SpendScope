@@ -11,7 +11,8 @@ new AI provider (D-10): the assistant is then off for everyone until they agree 
 from app.models import User, UserFinancialProfile
 
 CURRENT_TERMS_VERSION = "2026-12"
-CURRENT_AI_CONSENT_VERSION = "2026-12"
+# 2026-12-13: names the provider, Google's Gemini API on its free tier (D-10).
+CURRENT_AI_CONSENT_VERSION = "2026-12-13"
 
 
 def has_current_consent(user: User) -> bool:

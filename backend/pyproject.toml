@@ -7,6 +7,7 @@ addopts = "-ra"
 markers = [
     "integration: needs the PostgreSQL test database named by TEST_DATABASE_URL",
     "tesseract: runs the real Tesseract program (TESSERACT_CMD); skipped when it is missing",
+    "live_ai: puts questions to the real AI provider; skipped unless RUN_LIVE_AI=1",
 ]
 
 [tool.ruff]

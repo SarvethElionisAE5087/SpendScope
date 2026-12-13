@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
-from app.core.config import PLACEHOLDER_JWT_SECRET, Settings
+from app.core.config import PLACEHOLDER_AI_API_KEY, PLACEHOLDER_JWT_SECRET, Settings
 
 DB_URL = "postgresql+psycopg://spendscope:hunter2-not-real@localhost:5432/spendscope"
 STRONG_SECRET = "x" * 48
@@ -86,3 +86,41 @@ def test_development_may_use_the_fake_ai_provider() -> None:
 def test_production_refuses_the_fake_ai_provider() -> None:
     with pytest.raises(ValidationError, match="AI_PROVIDER"):
         make_settings(environment="production", jwt_secret=STRONG_SECRET, ai_provider="fake")
+
+
+GEMINI = {"ai_provider": "gemini", "ai_api_key": "test-key-not-real"}
+PAID = {"ai_input_usd_per_mtok": "0.30", "ai_output_usd_per_mtok": "2.50"}
+
+
+def test_gemini_free_tier_in_development() -> None:
+    settings = make_settings(**GEMINI, ai_model="gemini-3.5-flash-lite")
+
+    assert settings.ai_provider == "gemini"
+    assert settings.ai_input_usd_per_mtok == settings.ai_output_usd_per_mtok == 0
+    assert "test-key-not-real" not in repr(settings)
+
+
+@pytest.mark.parametrize("key", [None, "", PLACEHOLDER_AI_API_KEY])
+def test_gemini_needs_a_real_key(key: str | None) -> None:
+    with pytest.raises(ValidationError, match="AI_API_KEY"):
+        make_settings(**GEMINI | {"ai_api_key": key})
+
+
+@pytest.mark.parametrize(
+    "model", ["models/gemini-3.5-flash-lite", "gemini 3.5", "gemini-3.5-flash-lite:generate", ""]
+)
+def test_the_ai_model_is_a_plain_model_code(model: str) -> None:
+    with pytest.raises(ValidationError, match="ai_model"):
+        make_settings(**GEMINI, ai_model=model)
+
+
+@pytest.mark.parametrize("prices", [{}, PAID | {"ai_input_usd_per_mtok": "0"}])
+def test_production_refuses_the_gemini_free_tier(prices: dict[str, str]) -> None:
+    with pytest.raises(ValidationError, match="personal information to the free tier"):
+        make_settings(**GEMINI, **prices, environment="production", jwt_secret=STRONG_SECRET)
+
+
+def test_production_accepts_the_gemini_paid_tier() -> None:
+    settings = make_settings(**GEMINI, **PAID, environment="production", jwt_secret=STRONG_SECRET)
+
+    assert settings.ai_provider == "gemini"

@@ -1,8 +1,10 @@
-"""The AI assistant's language model (D-10: provider not chosen yet; T-514).
+"""The AI assistant's language model (T-514).
 
 `LlmClient` is the interface the assistant service uses, so a provider can be added or
-swapped without touching the service. Until one is chosen there are two stand-ins:
+swapped without touching the service. The clients:
 
+- `GeminiClient` (AI_PROVIDER=gemini, `app/integrations/gemini.py`): the real provider
+  (D-10), Google's Gemini Developer API.
 - `FakeLlmClient` (AI_PROVIDER=fake, development only) gives the same short answer, except
   that it drafts a transaction for messages such as "Spent 450 on groceries at Fresh Mart",
   so the whole drafting flow can be tried without a provider.
@@ -22,6 +24,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 from typing import Any, Literal, Protocol
 
 from app.core.config import get_settings
@@ -50,6 +53,8 @@ class ToolCall:
     id: str
     name: str
     arguments: dict[str, Any]
+    # Opaque data a provider needs back with the call, such as Gemini's thought signature.
+    signature: str | None = None
 
 
 @dataclass(frozen=True)
@@ -227,6 +232,20 @@ def _fake_draft_answer(result: ToolResult) -> str:
 def get_llm_client() -> LlmClient:
     """The configured client. Call it as `llm.get_llm_client()`, so tests can replace it."""
     settings = get_settings()
+    if settings.ai_provider == "gemini":
+        return _gemini_client()
     if settings.ai_provider == "fake":
         return FakeLlmClient(settings.ai_model)
     return DisabledLlmClient()
+
+
+@lru_cache(maxsize=1)
+def _gemini_client() -> LlmClient:
+    """One client per process, so its connections are reused between questions."""
+    # Imported here: that module imports this one's types.
+    from app.integrations.gemini import GeminiClient
+
+    settings = get_settings()
+    if settings.ai_api_key is None:
+        raise LlmUnavailableError("The Gemini API is not configured.")
+    return GeminiClient(settings.ai_api_key.get_secret_value(), settings.ai_model)
