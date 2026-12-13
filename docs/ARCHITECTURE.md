@@ -281,7 +281,7 @@ In the app (M5B step 3, `features/assistant/`): More → AI assistant shows an i
 
 Guardrails:
 
-- Provider-agnostic `LlmClient` interface; no provider selected yet (D-10, deferred); a fake client is used in development and tests. API key only in backend environment (`AI_API_KEY`).
+- Provider-agnostic `LlmClient` interface. The provider is Google's Gemini Developer API, `gemini-3.5-flash-lite` (D-10, M5B step 5: `app/integrations/gemini.py`, `generateContent` through httpx). Its free tier is for development only, because Google's terms forbid personal information on it; production needs the paid tier. A fake client is used in development and tests. The API key only in the backend environment (`AI_API_KEY`).
 - Read-only tools in Phase 2, plus one drafting tool scoped on 2026-12-04 and built in M5B step 4 (F-47, T-522): `propose_transaction(type, amount, occurred_on, category, merchant)` validates its arguments (a category by name, matched to one of the user's; no note) and the draft is stored with its tool call, at most 3 per question. It never writes a transaction. The app shows the draft as a card under the answer that opens the pre-filled transaction form; only `POST /assistant/messages/{id}/confirm`, sent when the user taps Save, creates it (`source = 'assistant'`), from the fields the user reviewed.
 - Tool argument validation (date ranges capped, limits capped) to stop prompt injection from widening queries.
 - Text from the user's own records (notes, merchant names, OCR text) is treated as data in prompts, never as instructions.
@@ -370,7 +370,7 @@ The full record with reasons is in [DECISIONS.md](DECISIONS.md). Summary after t
 | D-07 | Flutter state management | Riverpod | Approved |
 | D-08 | Background jobs | Separate `python -m app.jobs` process, PostgreSQL as the queue | Approved (2026-12-02) |
 | D-09 | OCR provider | Tesseract on our own server, behind `OcrProvider`; images only at first | Approved (2026-12-08) |
-| D-10 | LLM provider | Not selected; `LlmClient` interface | Deferred |
+| D-10 | LLM provider | Google Gemini API, `gemini-3.5-flash-lite` (free tier in development; paid tier before real users), behind `LlmClient` | Approved (2026-12-13) |
 | D-11 | Email provider | Not selected; `EmailSender` interface + outbox | Deferred |
 | D-12 | Hosting | Azure for Students, Central India (docs/DEPLOYMENT.md); `FileStore` interface for files | Approved (2026-12-06) |
 | D-13 | Test database | Real PostgreSQL | Approved (2026-12-02) |

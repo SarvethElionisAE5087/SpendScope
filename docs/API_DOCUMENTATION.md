@@ -196,7 +196,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | Method | Path | Phase | Description |
 |---|---|---|---|
 | GET | `/assistant/consent` | 2 | `{enabled, consent_version, consented_at, current_version}`; `enabled` is false also when the user agreed to an older consent text (built, M5B step 1) |
-| POST | `/assistant/consent` | 2 | `{ "enabled": true, "consent_version": "2026-12" }` turns it on (`422 outdated_consent_version` unless the version is current) and records version and time. `{ "enabled": false }` turns it off and **deletes all of the user's conversations at once** (D-27) (built) |
+| POST | `/assistant/consent` | 2 | `{ "enabled": true, "consent_version": "2026-12-13" }` turns it on (`422 outdated_consent_version` unless the version is current) and records version and time. `{ "enabled": false }` turns it off and **deletes all of the user's conversations at once** (D-27) (built) |
 | GET | `/assistant/conversations` | 2 | List, most recent first, `?limit=` 1–100 (built) |
 | POST | `/assistant/conversations` | 2 | Start a conversation → `201`; `403 ai_not_enabled` until turned on (built) |
 | GET | `/assistant/conversations/{id}` | 2 | The conversation with its questions and answers, oldest first (built) |

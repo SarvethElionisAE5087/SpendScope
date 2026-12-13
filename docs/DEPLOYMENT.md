@@ -203,6 +203,12 @@ These are required before anyone outside the team signs up:
 - [ ] A database login for the API that owns only the `spendscope` database, instead of the server admin `spendscope_admin`. A leaked `DATABASE_URL` then exposes one database, not the whole server.
 - [ ] Email verification and password reset (T-505, D-21) before public release.
 
+Before turning on the AI assistant (M5B, D-10):
+- [ ] The **paid tier** of the Gemini API (Cloud Billing on the API key's project), never the free tier: Google's terms forbid personal information on the free tier, and there it may use prompts to improve its products. Then a new AI consent text and version, because the current one (2026-12-13) describes the free tier.
+- [ ] Privacy Notice names Google's Gemini API and what it receives, and says data may be processed outside India (M5B step 6), with a new terms version.
+- [ ] Set `AI_PROVIDER=gemini`, `AI_MODEL` and the paid prices `AI_INPUT_USD_PER_MTOK` / `AI_OUTPUT_USD_PER_MTOK` (0.30 / 2.50 for `gemini-3.5-flash-lite` on 2026-12-13), and store `AI_API_KEY` as a Container Apps secret (`secretref:ai-api-key`). The app refuses the free tier's prices of 0 in production.
+- [ ] A budget alert on the Google Cloud billing account, in addition to the US$2 daily cap the app enforces (D-29).
+
 Before deploying receipt scanning (M5A), because a container's own disk is lost on every restart and scale to zero:
 - [ ] Mount an Azure Files share into `spendscope-api` **and** `spendscope-purge` (the purge deletes images too), and set `FILE_STORE_DIR` to the mount path in both. Locally the images are in `backend/var/files` (git-ignored).
 - [ ] If the share keeps deleted files (soft delete) or snapshots, keep them at most 35 days, as Privacy Notice §6 promises for backups.
