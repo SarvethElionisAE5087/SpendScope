@@ -4,12 +4,14 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     analytics,
+    assistant,
     auth,
     budgets,
     categories,
     goals,
     health,
     income_sources,
+    receipts,
     reports,
     transactions,
     users,
@@ -26,3 +28,5 @@ api_router.include_router(budgets.router)
 api_router.include_router(goals.router)
 api_router.include_router(analytics.router)
 api_router.include_router(reports.router)
+api_router.include_router(receipts.router)
+api_router.include_router(assistant.router)

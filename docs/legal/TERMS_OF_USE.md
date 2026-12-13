@@ -1,6 +1,6 @@
 # SpendScope Terms of Use
 
-Version 2026-12 · Last updated 5 December 2026.
+Version 2026-12-13 · Last updated 13 December 2026.
 
 These terms are an agreement between you and Mugesh M, an individual developer based in Chennai, Tamil Nadu, India ("we", "us") for using SpendScope on Android and Windows. Please read them with the [Privacy Notice](PRIVACY_NOTICE.md), which explains how we handle your data. By creating an account you agree to both.
 
@@ -41,7 +41,7 @@ Do not:
 When they become available, these features are off until you turn them on.
 
 - **Receipt and UPI screenshot scanning** reads details from images. Reading can be wrong: always check the amount, date and category before you save.
-- **The AI assistant** can make mistakes. It answers from your own records and can draft an expense for you to confirm. Nothing is saved without your confirmation.
+- **The AI assistant** can make mistakes. It answers from your own records and can draft an expense for you to confirm. Nothing is saved without your confirmation. It uses Google's Gemini API, which may process your questions outside India (Privacy Notice sections 3 and 5).
 
 ## 7. Deleting your account
 

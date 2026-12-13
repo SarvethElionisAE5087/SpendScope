@@ -15,3 +15,10 @@ pyjwt==2.15.1
 # IANA time zone data for zoneinfo (needed on Windows; also required by psycopg). Used to
 # validate profile time zones (T-106).
 tzdata==2026.6
+# Receipt uploads (T-508): multipart form parsing for FastAPI, and Pillow to check images
+# and re-encode them without EXIF metadata such as GPS location (docs/SECURITY.md §7).
+python-multipart==0.0.34
+pillow==13.0.0
+# HTTP client for the AI provider, Google's Gemini REST API (D-10, T-514). Already used by
+# the tests; no provider SDK is needed.
+httpx==0.29.0

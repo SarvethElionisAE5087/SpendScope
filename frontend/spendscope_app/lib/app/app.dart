@@ -6,6 +6,7 @@ import 'package:spendscope_app/app/theme/app_theme.dart';
 import 'package:spendscope_app/app/theme/theme_mode_controller.dart';
 import 'package:spendscope_app/core/constants/brand.dart';
 import 'package:spendscope_app/features/auth/presentation/session_controller.dart';
+import 'package:spendscope_app/features/receipts/presentation/shared_image_listener.dart';
 
 class SpendScopeApp extends ConsumerStatefulWidget {
   const SpendScopeApp({super.key});
@@ -36,6 +37,9 @@ class _SpendScopeAppState extends ConsumerState<SpendScopeApp> {
       darkTheme: AppTheme.dark,
       themeMode: ref.watch(themeModeProvider),
       routerConfig: ref.watch(routerProvider),
+      // Images shared to SpendScope (Android) are noticed on any screen.
+      builder: (context, child) =>
+          SharedImageListener(child: child ?? const SizedBox.shrink()),
     );
   }
 }

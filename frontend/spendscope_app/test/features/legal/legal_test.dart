@@ -45,6 +45,17 @@ void main() {
     }
   });
 
+  test('both documents state the version the app asks users to accept', () {
+    for (final name in ['PRIVACY_NOTICE.md', 'TERMS_OF_USE.md']) {
+      final text = File('assets/legal/$name').readAsStringSync();
+      expect(text, contains('Version $currentTermsVersion ·'), reason: name);
+    }
+    expect(
+      File('assets/legal/PRIVACY_NOTICE.md').readAsStringSync(),
+      contains('this is version $currentTermsVersion.'),
+    );
+  });
+
   test('the documents have no placeholders left', () {
     for (final name in ['PRIVACY_NOTICE.md', 'TERMS_OF_USE.md']) {
       final text = File('assets/legal/$name').readAsStringSync();

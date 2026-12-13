@@ -42,6 +42,8 @@ class TransactionRead(BaseModel):
     payment_method: str | None
     source: str
     recurring_rule_id: uuid.UUID | None
+    # The receipt or UPI screenshot this transaction was confirmed from (T-521).
+    receipt_id: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
 

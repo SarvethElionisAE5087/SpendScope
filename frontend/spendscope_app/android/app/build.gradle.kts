@@ -17,7 +17,10 @@ val hasReleaseKey = keystoreProperties.isNotEmpty()
 
 android {
     namespace = "in.spendscope.app"
-    compileSdk = flutter.compileSdkVersion
+    // 37 instead of Flutter's default (36): receive_sharing_intent 1.9 (share to
+    // SpendScope, T-520) is built against Android 37. This only sets the APIs the
+    // code is compiled with; minSdk and targetSdk below are unchanged.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

@@ -22,6 +22,7 @@ from app.schemas.analytics import (
     Dashboard,
     GoalSummary,
     MonthlySummary,
+    PeriodTotals,
     RecentTransaction,
     SpendingByCategory,
     Trend,
@@ -181,6 +182,24 @@ def monthly_summary(db: Session, user: User, month: date) -> MonthlySummary:
         largest_expenses=_listed(
             repo.largest_expenses(db, user.id, month, end, LARGEST_LIMIT), category_names
         ),
+    )
+
+
+def period_totals(db: Session, user: User, date_from: date, date_to: date) -> PeriodTotals:
+    """Income, spending and net between two dates, both inclusive."""
+    end = _day_after(date_to)
+    totals = repo.totals_by_type(db, user.id, date_from, end)
+    income = totals.get("income", Decimal(0))
+    expense = totals.get("expense", Decimal(0))
+    return PeriodTotals(
+        date_from=date_from,
+        date_to=date_to,
+        currency=user_service.get_profile(db, user).base_currency,
+        income_total=income,
+        expense_total=expense,
+        net=income - expense,
+        savings_rate_percent=_percent(income - expense, income) if income > 0 else None,
+        transaction_count=repo.count_in_period(db, user.id, date_from, end),
     )
 
 

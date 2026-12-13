@@ -55,10 +55,10 @@ Content-Type: application/problem+json
 | 409 | `conflict`, `email_taken`, `duplicate_category`, `category_in_use`, `duplicate_income_source`, `idempotency_key_reused`, `duplicate_budget` |
 | 413 | `file_too_large` |
 | 415 | `unsupported_media_type` |
-| 422 | `validation_error` |
-| 429 | `rate_limited`, `ai_quota_exceeded` |
+| 422 | `validation_error`, `outdated_consent_version` |
+| 429 | `rate_limited`, `ai_daily_limit_reached` (with `Retry-After`) |
 | 500 | `internal_error` (generic message only; quote the `request_id` when reporting) |
-| 503 | `provider_unavailable` (OCR, LLM, email), `service_unavailable` (database unreachable) |
+| 503 | `provider_unavailable` (OCR, LLM, email), `ai_unavailable_today` (the AI spending cap is reached; with `Retry-After`), `service_unavailable` (database unreachable) |
 
 Every response carries an `X-Request-ID` header, and problem bodies repeat it as `request_id`. A client may send its own `X-Request-ID` (8–64 letters, digits or hyphens); other values are replaced with a generated ID.
 
@@ -99,7 +99,7 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 | GET | `/users/me/profile` | M | Financial profile |
 | PATCH | `/users/me/profile` | M | Update profile (partial; currency, time zone and locale cannot be cleared) |
 | POST | `/users/me/onboarding/complete` | M | Mark onboarding done |
-| POST | `/users/me/terms` | done | Accept the current terms and privacy notice: `{ "version": "2026-12", "confirmed_adult": true }` → the updated user (T-407); another version returns `422` |
+| POST | `/users/me/terms` | done | Accept the current terms and privacy notice: `{ "version": "2026-12-13", "confirmed_adult": true }` → the updated user (T-407); another version returns `422` |
 | POST | `/users/me/export` | done | Download all personal data as one JSON file (synchronous in MVP) |
 | DELETE | `/users/me` | done | Delete the account (password required; 30-day grace period) |
 
@@ -182,27 +182,28 @@ Phase column: **M** = MVP, **2** = Phase 2, **F** = future.
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| POST | `/receipts` | 2 | Upload image (`multipart/form-data`, field `file`) → `202` |
-| GET | `/receipts` | 2 | List |
-| GET | `/receipts/{id}` | 2 | Status and extracted fields |
-| GET | `/receipts/{id}/image` | 2 | Stream image (auth required, no public URLs) |
-| POST | `/receipts/{id}/confirm` | 2 | Create transaction from reviewed fields |
-| POST | `/receipts/{id}/reprocess` | 2 | Retry OCR |
-| DELETE | `/receipts/{id}` | 2 | Delete receipt and file |
+| POST | `/receipts` | 2 | Upload image (`multipart/form-data`, field `file`, optional `kind`) → `202`, or `200` for a file uploaded before (built, T-508) |
+| GET | `/receipts` | 2 | List, newest first, `?limit=` 1–100 (built, T-508) |
+| GET | `/receipts/{id}` | 2 | Status and extracted fields (built, T-508) |
+| GET | `/receipts/{id}/image` | 2 | The stored image (auth required, no public URLs, `Cache-Control: no-store`; built, T-508) |
+| POST | `/receipts/{id}/confirm` | 2 | Create transaction from reviewed fields → `201`; `409` once confirmed (built, T-509) |
+| POST | `/receipts/{id}/reprocess` | 2 | Read the image again → `202`; `409` once confirmed (built, T-509) |
+| DELETE | `/receipts/{id}` | 2 | Delete receipt and file at once; a linked transaction is kept (built, T-508) |
 | PATCH | `/users/me/profile` `{ "cloud_ocr_enabled": true }` | 2 | Separate opt-in before any image goes to a cloud OCR provider; records consent time |
 
 ### AI assistant (Phase 2)
 
 | Method | Path | Phase | Description |
 |---|---|---|---|
-| POST | `/assistant/consent` | 2 | Enable/disable (`{ "enabled": true }`), records consent time |
-| GET | `/assistant/conversations` | 2 | List |
-| POST | `/assistant/conversations` | 2 | Start conversation |
-| GET | `/assistant/conversations/{id}` | 2 | Messages |
-| POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question |
-| DELETE | `/assistant/conversations/{id}` | 2 | Delete conversation |
-| POST | `/assistant/messages/{id}/confirm` | 2 | Save a transaction the assistant drafted, from the fields the user reviewed (F-47) |
-| GET | `/assistant/usage` | 2 | Today's quota usage |
+| GET | `/assistant/consent` | 2 | `{enabled, consent_version, consented_at, current_version}`; `enabled` is false also when the user agreed to an older consent text (built, M5B step 1) |
+| POST | `/assistant/consent` | 2 | `{ "enabled": true, "consent_version": "2026-12-13" }` turns it on (`422 outdated_consent_version` unless the version is current) and records version and time. `{ "enabled": false }` turns it off and **deletes all of the user's conversations at once** (D-27) (built) |
+| GET | `/assistant/conversations` | 2 | List, most recent first, `?limit=` 1–100 (built) |
+| POST | `/assistant/conversations` | 2 | Start a conversation → `201`; `403 ai_not_enabled` until turned on (built) |
+| GET | `/assistant/conversations/{id}` | 2 | The conversation with its questions and answers, oldest first (built) |
+| POST | `/assistant/conversations/{id}/messages` | 2 | Ask a question → `201` with the answer and its sources (§3.13) (built, with the read-only tools) |
+| DELETE | `/assistant/conversations/{id}` | 2 | Delete the conversation and its messages at once → `204` (built) |
+| POST | `/assistant/messages/{id}/confirm` | 2 | Save a transaction the assistant drafted (`id` is one of an answer's `drafts`), from the fields the user reviewed; body as `POST /transactions` → `201` with the transaction (`source: "assistant"`), `409 draft_already_confirmed` the second time (F-47; built, M5B step 4) |
+| GET | `/assistant/usage` | 2 | `{questions_today, daily_limit}`, today in the user's time zone (built) |
 
 ### Notifications
 
@@ -228,7 +229,7 @@ Content-Type: application/json
   "password": "example-only-N0t-a-real-password",
   "display_name": "Asha",
   "device_name": "Android – Pixel 7",
-  "accepted_terms_version": "2026-12",
+  "accepted_terms_version": "2026-12-13",
   "confirmed_adult": true
 }
 ```
@@ -497,7 +498,7 @@ Validation: `amount` > 0, ≤ 2 decimals, ≤ 999,999,999,999.99; `occurred_on` 
 
 Implemented (T-204):
 
-- `currency` comes from the profile's base currency and `source` is always `manual`; neither is accepted in the body. `receipt_id` is not in responses yet (receipts are Phase 2).
+- `currency` comes from the profile's base currency and `source` is always `manual`; neither is accepted in the body. `receipt_id` is the receipt this transaction was confirmed from (`POST /receipts/{id}/confirm`), otherwise `null`; it is read from `receipts.transaction_id`.
 - An expense needs a category of kind expense; an income may have an income category and an income source. Choosing a deleted or archived category, or a deleted income source, is rejected (`422`, error on the field); a transaction whose category was archived later can still be edited. Another user's category or source is treated as unknown.
 - `Idempotency-Key` (optional, 8–64 letters, digits, `-` or `_`): a retry with the same key and the same body returns the original transaction (`201`, same body); the same key with a different body, or for a deleted transaction, returns `409 idempotency_key_reused`. Keys are per user. Simultaneous retries are settled by the unique index, so only one transaction is ever created.
 - `GET /api/v1/transactions/{id}` returns one transaction; `PATCH` changes only the fields sent (`null` clears `category_id`, `income_source_id`, `merchant`, `note` or `payment_method`), and the result must still be valid as a whole; `DELETE` soft-deletes (`204`). Another user's ID returns `404`.
@@ -667,13 +668,40 @@ Content-Disposition: form-data; name="file"; filename="receipt.jpg"
 Content-Type: image/jpeg
 
 <binary>
+------X
+Content-Disposition: form-data; name="kind"
+
+receipt
 ------X--
 ```
 
 ```http
 HTTP/1.1 202 Accepted
-{ "id": "0193a1f0-6666-7abc-8def-0011223344aa", "status": "pending" }
 ```
+
+```json
+{
+  "id": "0193a1f0-6666-7abc-8def-0011223344aa",
+  "kind": "receipt",
+  "status": "pending",
+  "content_type": "image/jpeg",
+  "file_size_bytes": 284311,
+  "extracted": null,
+  "failure_reason": null,
+  "transaction_id": null,
+  "created_at": "2026-12-08T09:12:44Z",
+  "processed_at": null,
+  "duplicate": false
+}
+```
+
+Built in T-508 (2026-12-08):
+- **File:** JPEG or PNG only, at most 10 MB. The type is read from the file's first bytes, not its name or the part's `Content-Type`. The server decodes the image, turns it upright by its EXIF orientation, and stores a fresh copy without any metadata (no EXIF or GPS position, comments or colour profile). PNG stays PNG, so screenshots stay sharp. The longer side is capped at 3000 px.
+- **`kind`:** `receipt` (default) or `upi_screenshot`.
+- **Same file again:** `200` with the first receipt and `"duplicate": true`. No second receipt is created, so retrying an upload is safe without an `Idempotency-Key`.
+- **Errors:** `413 file_too_large` (over 10 MB; any request body over the limits in SECURITY.md §8 gets the same answer); `422` with `field: file` and code `unsupported_file_type`, `invalid_image` (cannot be decoded) or `image_too_large` (over 40 megapixels); `422 validation_error` for a missing file or an unknown `kind`.
+- **Not returned:** the owner, the storage path, the file hash and the raw OCR text.
+- **Reading (T-509, 2026-12-08):** right after the `202`, the server reads the image with Tesseract (D-09) in the background: `pending` → `processing` → `processed`, or `failed` with a `failure_reason` for the user. Tesseract takes about a second. Poll `GET /receipts/{id}` until the status is `processed` or `failed`. `POST /receipts/{id}/reprocess` reads it again (`202`, back to `pending`).
 
 ```http
 GET /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa
@@ -682,27 +710,73 @@ GET /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa
 ```json
 {
   "id": "0193a1f0-6666-7abc-8def-0011223344aa",
+  "kind": "receipt",
   "status": "processed",
+  "content_type": "image/jpeg",
+  "file_size_bytes": 284311,
   "extracted": {
-    "merchant": "Fresh Mart",
+    "merchant": "FRESH MART SUPERMARKET",
     "date": "2026-11-29",
-    "total": "450.00",
-    "tax": "21.43",
+    "total": "566.00",
+    "tax": "25.72",
     "currency": "INR",
-    "items": [ { "name": "Milk 1L", "quantity": "2", "amount": "120.00" } ],
-    "confidence": { "merchant": 0.93, "date": 0.97, "total": 0.99 }
+    "confidence": { "merchant": 0.6, "date": 0.85, "total": 0.9 },
+    "warnings": [],
+    "ocr_confidence": 0.947
   },
-  "suggested_category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70",
-  "transaction_id": null
+  "failure_reason": null,
+  "transaction_id": null,
+  "created_at": "2026-12-08T09:12:44Z",
+  "processed_at": "2026-12-08T09:12:45Z"
 }
 ```
 
-```http
-POST /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa/confirm
-{ "type": "expense", "amount": "450.00", "occurred_on": "2026-11-29", "category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "merchant": "Fresh Mart" }
+A UPI payment screenshot (`kind: "upi_screenshot"`, sent as such or recognised from its text) has these fields in `extracted` instead:
+
+```json
+{
+  "payee_name": "FRESH MART",
+  "amount": "450.00",
+  "date": "2026-12-05",
+  "paid_at": "2026-12-05T19:42",
+  "upi_reference": "534912345678",
+  "payment_app": "gpay",
+  "payment_status": "success",
+  "currency": "INR",
+  "confidence": { "payee_name": 0.7, "amount": 0.8, "date": 0.9 },
+  "warnings": [],
+  "ocr_confidence": 0.922
+}
 ```
 
-`201` with the created transaction (same shape as 3.6, `source: "receipt"`, `receipt_id` set).
+- **Every value is a suggestion:** it may be `null` when it could not be read. The app shows it in the quick-add form for the user to check. `confidence` is per field, from 0 to 1.
+- **Receipt fields:**
+  - `total` prefers "Grand Total" and "Net Amount" over a plain "Total", and never takes a sub total or a quantity.
+  - `tax` is the "Total Tax", or CGST + SGST (+ IGST). It is `null` when CGST and SGST differ, because one of them was misread.
+  - Line items are not read yet.
+- **UPI fields:**
+  - `payment_app` is `gpay`, `phonepe`, `paytm`, `bhim` or `null`.
+  - `payment_status` is `success`, `failed`, `pending` or `unknown`.
+  - `paid_at` is the local date and time shown on the screen.
+  - `payee_name` is the "Banking name:" when the screen shows one (GPay's "Paid to" screen), otherwise the name after "To" or "Paid to", without OCR noise such as a trailing `$`.
+  - A screenshot counts as UPI when it has a UPI marker (UPI, UTR, UPI Ref) with an app name or a payment word, or GPay's "Paid to" followed by "Banking name:" (a cropped screen may show no UTR).
+  - Tesseract reads ₹ as `¥`: next to UPI wording, a `¥` before an amount is taken as a rupee sign. On a UPI screenshot, a `%` straight before digits is one too (`%95 sent to …`); a `%` after a number stays a percentage.
+  - `amount` prefers an amount written with a rupee sign over a line that is only a number, because OCR can read GPay's large "₹95" as "295".
+- **`warnings`:**
+  - `payment_failed` or `payment_pending`: show it, and do not pre-fill it as an expense.
+  - `duplicate_upi_reference`: another receipt has the same UTR. `duplicate_of` names it; the user decides.
+  - `no_text_found`.
+- **Privacy:** UPI IDs, email addresses and phone numbers are masked in the stored OCR text, which is never returned. That includes numbers GPay shows only in part (`+91 •••••1234`, which OCR reads as `+91 cocee *1234`); they become `+91 ****[PHONE]`. The last four digits of a bank account (`XXXXXXXX4321`, "<bank> Bank 4321", "A/c no. 4321") become `XXXX[ACCOUNT]`, and GPay's payer line ("From: <your name> (<your bank>)") becomes `From: [PAYER]`. A UPI ID is never a field.
+- **Not built yet:** `suggested_category_id`.
+
+```http
+POST /api/v1/receipts/0193a1f0-6666-7abc-8def-0011223344aa/confirm
+{ "type": "expense", "amount": "566.00", "occurred_on": "2026-11-29", "category_id": "0193a1b2-8000-7aa1-8c11-2b3c4d5e6f70", "merchant": "Fresh Mart", "payment_method": "upi" }
+```
+
+The body is the same as `POST /transactions` (3.6), with the values the user reviewed. The answer is `201` with the created transaction: `source: "receipt"`, `receipt_id` set, and a `Location` header. The receipt becomes `confirmed` and is linked in the same commit. Confirming works in any state except `confirmed`, so the user can also type the details while the image is still being read. Further answers:
+- `409 receipt_already_confirmed` the second time, and for `reprocess` after confirming.
+- `422` as for `POST /transactions` (for example an expense without a category). The receipt then stays unconfirmed.
 
 ### 3.13 Ask the AI assistant (Phase 2)
 
@@ -711,23 +785,57 @@ POST /api/v1/assistant/conversations/0193a200-7777-7abc-8def-0011223344bb/messag
 { "content": "How much did I spend on food last month compared to October?" }
 ```
 
+`201`:
+
 ```json
 {
+  "question": {
+    "id": "0193a201-7777-7abc-8def-0011223344cb",
+    "role": "user",
+    "content": "How much did I spend on food last month compared to October?",
+    "created_at": "2026-11-30T07:30:01Z"
+  },
   "message": {
     "id": "0193a201-8888-7abc-8def-0011223344cc",
     "role": "assistant",
-    "content": "In November 2026 you spent ₹6,240.00 on Food & Dining, up ₹1,110.00 (21.6%) from ₹5,130.00 in October. Most of the increase came from 4 restaurant orders on weekends.",
-    "created_at": "2026-11-30T07:30:05Z"
+    "content": "In November 2026 you spent ₹6,240.00 on Food & Dining, up ₹1,110.00 (21.6%) from ₹5,130.00 in October.",
+    "created_at": "2026-11-30T07:30:05Z",
+    "sources": [
+      { "tool": "get_category_breakdown", "arguments": { "start_date": "2026-11-01", "end_date": "2026-11-30" } },
+      { "tool": "get_category_breakdown", "arguments": { "start_date": "2026-10-01", "end_date": "2026-10-31" } }
+    ],
+    "drafts": []
   },
-  "sources": [
-    { "tool": "get_spending_summary", "period": { "from": "2026-11-01", "to": "2026-11-30" }, "category": "Food & Dining" },
-    { "tool": "get_spending_summary", "period": { "from": "2026-10-01", "to": "2026-10-31" }, "category": "Food & Dining" }
-  ],
-  "usage": { "messages_today": 3, "daily_limit": 50 }
+  "usage": { "questions_today": 3, "daily_limit": 30 }
 }
 ```
 
-If the assistant is not enabled: `403 ai_not_enabled`. If the provider fails: `503 provider_unavailable` (the user's message is still saved).
+An answer to "Spent 450 on groceries at Fresh Mart" carries a draft instead (M5B step 4):
+
+```json
+"drafts": [
+  {
+    "id": "0193a201-9999-7abc-8def-0011223344cd",
+    "type": "expense",
+    "amount": "450.00",
+    "currency": "INR",
+    "occurred_on": "2026-11-30",
+    "category": { "id": "0193a1b2-0000-7000-8000-000000000002", "name": "Groceries", "icon": "shopping_cart", "color": "#4CAF50" },
+    "merchant": "Fresh Mart",
+    "status": "proposed",
+    "transaction_id": null
+  }
+]
+```
+
+- The question is 1 to 1000 characters. The last 20 questions and answers of the conversation go to the model with it; transaction notes never do (D-28).
+- `403 ai_not_enabled`: the assistant is off, or the user agreed to an older consent text.
+- `429 ai_daily_limit_reached`: the user's 30 questions for today (in their time zone) are used up; `Retry-After` says when the next day starts (D-29).
+- `503 ai_unavailable_today`: the server-wide spending cap for the UTC day is reached; `Retry-After` says when it resets (D-29).
+- `503 provider_unavailable`: the question is saved but not answered. It does not count towards the limit, unless the model had already used tokens looking figures up.
+- `sources` and `drafts` are on each message (empty for questions), also when the conversation is opened again. `sources`: the tool calls that returned figures, with the period or month each looked at (M5B step 2; on the message since step 4).
+- `drafts` (M5B step 4, F-47, T-522): transactions the model drafted with `propose_transaction`, at most 3 per question. Nothing is saved: the app shows each as a card that opens the pre-filled transaction form, and `POST /assistant/messages/{id}/confirm` saves the fields the user reviewed, with `source: "assistant"`. `category` is the category as it is now (null if none was given or it was deleted); `status` is `proposed` or `confirmed`, and once confirmed the fields are the ones saved, not the ones drafted; `transaction_id` is the saved transaction, or null if it was deleted since. Saving needs no current consent, because nothing goes to the AI provider; drafts are deleted with their conversation, so turning the assistant off deletes unsaved drafts (saved transactions stay).
+- **Tools (M5B step 2, ARCHITECTURE.md §8):** `get_spending_summary` and `get_category_breakdown` (a period of at most 366 days, from 2000 on), `get_budget_status` (one month, this month or earlier) and `get_goal_progress`. They are bound to the signed-in user and take no IDs. They return totals, category and goal names and budgets, never single transactions, merchants or notes (D-28). `propose_transaction(type, amount, occurred_on, category, merchant)` (step 4) writes nothing: the amount is a decimal string, the date today or earlier in the user's time zone (from 2000), the category one of the user's live categories of that type by name (or "Main › Sub"), and there is no note. An unknown category comes back as an error listing the user's category names of that type, so the model can choose one or leave it out. A bad call goes back to the model as an error. Per question: at most 6 model calls and 10 tool calls. Tool calls are stored as hidden `tool` messages and are not sent again with later questions.
 
 ### 3.14 Notification preferences
 
@@ -740,7 +848,7 @@ PATCH /api/v1/notifications/preferences
 
 ### 3.15 Scope: receipt and UPI screenshot scanning, AI chatbot (Phase 2)
 
-Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both before they are built. Milestones M6 and M8 in FEATURE_BACKLOG.md.
+Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both before they are built. Milestone M5 in FEATURE_BACKLOG.md (M5A receipts, M5B AI assistant).
 
 **Receipt and UPI screenshot scanning (F-20, F-21; T-508 – T-510, T-519 – T-521)**
 
@@ -760,8 +868,9 @@ Scoped on 2026-12-04, so that the privacy notice (T-409) can describe both befor
 **AI financial chatbot (F-27, plus F-47 drafts; T-514 – T-518, T-522, T-523)**
 
 - **Answers:** questions about the user's own spending, budgets and goals, through the read-only tools in ARCHITECTURE.md §8.
-- **Logging expenses in plain language:** "Spent 450 on groceries at Fresh Mart today". A `propose_transaction` tool returns a draft (type, amount, date, category, merchant) stored in the assistant message. The app shows it as a card that opens the pre-filled quick-add form. `POST /assistant/messages/{id}/confirm` saves it with `source: "assistant"`. Nothing is written without the user's confirmation (SECURITY.md §10).
-- **Consent:** off until the user opts in (`POST /assistant/consent`, DPDP Act 2023). Turning it off stops all calls to the LLM provider. Conversations are kept 180 days, can be deleted, are included in the data export and are deleted with the account.
+- **Logging expenses in plain language** (built, M5B step 4): "Spent 450 on groceries at Fresh Mart today". A `propose_transaction` tool returns a draft (type, amount, date, category, merchant), stored with that tool call. The app shows it as a card under the answer that opens the pre-filled transaction form. `POST /assistant/messages/{id}/confirm` saves it with `source: "assistant"`. Nothing is written without the user's confirmation (SECURITY.md §10).
+- **Consent:** off until the user opts in (`POST /assistant/consent`, DPDP Act 2023). Turning it off stops all calls to the LLM provider and deletes all of the user's conversations at once (D-27). Otherwise conversations are kept 180 days after their last message, can be deleted, are included in the data export and are deleted with the account.
+- **Limits (D-29):** 30 questions per user per day, and a server-wide spending cap of US$2 per day.
 
 ## 4. Pydantic schema notes (for implementation)
 

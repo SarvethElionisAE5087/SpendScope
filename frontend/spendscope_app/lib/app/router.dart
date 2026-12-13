@@ -6,6 +6,10 @@ import 'package:spendscope_app/app/home_shell.dart';
 import 'package:spendscope_app/app/more_screen.dart';
 import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/features/account/presentation/delete_account_screen.dart';
+import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
+import 'package:spendscope_app/features/assistant/presentation/assistant_consent_screen.dart';
+import 'package:spendscope_app/features/assistant/presentation/assistant_screen.dart';
+import 'package:spendscope_app/features/assistant/presentation/chat_screen.dart';
 import 'package:spendscope_app/features/legal/presentation/legal_document_screen.dart';
 import 'package:spendscope_app/features/legal/presentation/terms_update_screen.dart';
 import 'package:spendscope_app/features/auth/presentation/change_password_screen.dart';
@@ -20,6 +24,8 @@ import 'package:spendscope_app/features/goals/presentation/goal_detail_screen.da
 import 'package:spendscope_app/features/goals/presentation/goals_screen.dart';
 import 'package:spendscope_app/features/income_sources/presentation/income_sources_screen.dart';
 import 'package:spendscope_app/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:spendscope_app/features/receipts/presentation/scan_receipt_screen.dart';
+import 'package:spendscope_app/features/receipts/presentation/shared_image_listener.dart';
 import 'package:spendscope_app/features/transactions/presentation/transaction_form_screen.dart';
 import 'package:spendscope_app/features/transactions/presentation/transactions_screen.dart';
 import 'package:spendscope_app/features/welcome/presentation/welcome_screen.dart';
@@ -118,6 +124,18 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.newTransaction,
         builder: (context, state) => const TransactionFormScreen(),
       ),
+      // Before ':id', so "scan" is not taken for a transaction ID.
+      GoRoute(
+        path: AppRoutes.scanReceipt,
+        builder: (context, state) => ScanReceiptScreen(
+          start: state.extra is ScanStart ? state.extra! as ScanStart : null,
+        ),
+      ),
+      GoRoute(
+        path: '/home/receipts/:id',
+        builder: (context, state) =>
+            TransactionFormScreen(receiptId: state.pathParameters['id']),
+      ),
       GoRoute(
         path: '${AppRoutes.transactions}/:id',
         builder: (context, state) =>
@@ -128,10 +146,37 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             GoalDetailScreen(goalId: state.pathParameters['id']!),
       ),
+      // Before ':id', so "consent" and "new" are not taken for chat IDs.
+      GoRoute(
+        path: AppRoutes.assistantConsent,
+        builder: (context, state) => const AssistantConsentScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.newChat,
+        builder: (context, state) => const ChatScreen(),
+      ),
+      // Opened from a draft card, which passes the draft; without it (for
+      // example after the app restarted) there is nothing to check.
+      GoRoute(
+        path: '${AppRoutes.assistant}/drafts/:id',
+        redirect: (context, state) =>
+            state.extra is AssistantDraft ? null : AppRoutes.assistant,
+        builder: (context, state) =>
+            TransactionFormScreen(draft: state.extra! as AssistantDraft),
+      ),
+      GoRoute(
+        path: '${AppRoutes.assistant}/:id',
+        builder: (context, state) =>
+            ChatScreen(conversationId: state.pathParameters['id']),
+      ),
       // The sections, with bottom navigation or a navigation rail.
       ShellRoute(
-        builder: (context, state, child) =>
-            HomeShell(location: state.matchedLocation, child: child),
+        builder: (context, state, child) => SharedImageOpener(
+          // An image shared to SpendScope opens straight in the scanner.
+          onImage: (context, path) =>
+              context.go(AppRoutes.scanReceipt, extra: ScanSharedFile(path)),
+          child: HomeShell(location: state.matchedLocation, child: child),
+        ),
         routes: [
           GoRoute(
             path: AppRoutes.dashboard,
@@ -160,6 +205,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.incomeSources,
             builder: (context, state) => const IncomeSourcesScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.assistant,
+            builder: (context, state) => const AssistantScreen(),
           ),
         ],
       ),

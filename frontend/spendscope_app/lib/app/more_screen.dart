@@ -81,6 +81,11 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
       body: ListView(
         children: [
           item(
+            Icons.forum_outlined,
+            'AI assistant',
+            () => context.go(AppRoutes.assistant),
+          ),
+          item(
             Icons.category_outlined,
             'Categories',
             () => context.go(AppRoutes.categories),

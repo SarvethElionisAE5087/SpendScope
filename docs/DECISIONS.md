@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 0.3 |
-| Date | 2026-12-02 |
+| Version | 0.5 |
+| Date | 2026-12-13 |
 | Source | Review of the six planning documents by the product owner on 2026-11-30 |
 | Related | [ARCHITECTURE.md §13](ARCHITECTURE.md#13-decisions-requiring-approval), [PRD.md](PRD.md), [DATABASE.md](DATABASE.md), [SECURITY.md](SECURITY.md), [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md) |
 
@@ -41,7 +41,13 @@ Changing an approved decision needs a new entry (or a dated update to the entry)
 | D-17 | Savings contributions (approved 2026-12-02) | Separate `goal_contributions` table in the MVP. | Saving does not distort spending analytics; accounts/transfers (F-42) come later. Alternative considered: model savings as transfers. |
 | D-24 | Deleting a category that is in use (approved 2026-12-04) | Refuse with `409 category_in_use` and suggest archiving; never archive automatically. "In use" means it has sub-categories, transactions or budgets. | The user stays in control of what changes; archiving keeps history and hides the category from pickers. Alternative considered: archive automatically on delete (the earlier PRD FR-05 wording). |
 | D-25 | Sub-category depth (approved 2026-12-04) | One level: a sub-category's parent is a top-level category of the same kind. | Category totals and budget roll-ups never count an amount twice, and pickers stay simple. Alternative considered: any depth. |
+| D-09 | OCR provider (approved 2026-12-08) | **Tesseract on our own server**, behind the `OcrProvider` interface. Images only (JPEG, PNG) at first; PDF bills later. | Free; receipt images and their text never leave our server, so no extra consent or Privacy Notice change. Good on UPI screenshots, weaker on crumpled paper receipts; every result is reviewed by the user before it is saved. A cloud provider (for example Azure Document Intelligence) can be added later behind the same interface, with the separate `cloud_ocr_enabled` opt-in. Alternatives considered: Azure Document Intelligence, on-device OCR (ML Kit and Windows OCR). |
 | D-12 | Hosting | Azure for Students, **Central India** (approved 2026-12-06): Container Apps for the API and the scheduled jobs; Azure Database for PostgreSQL Flexible Server, PostgreSQL 18, Burstable B1ms, 35-day backups; Log Analytics with 90-day retention. DigitalOcean Bangalore (BLR1) is the paid path for external users. | Data stays in India (D-15); managed backups and HTTPS; free to start for a student; the same container runs on both providers. See docs/DEPLOYMENT.md. |
+| D-10 | AI / LLM provider (approved 2026-12-12, changed 2026-12-13) | **Google's Gemini Developer API (API key from Google AI Studio), `gemini-3.5-flash-lite`, free tier**, behind the `LlmClient` interface: `app/integrations/gemini.py` calls `generateContent` with httpx, no SDK. Settings `AI_PROVIDER=gemini`, `AI_API_KEY` (secret), `AI_MODEL=gemini-3.5-flash-lite`, and prices of `0` on the free tier (paid tier on 2026-12-13: US$0.30 / US$2.50 per million input / output tokens, thinking included). Because the free tier may process data outside India and Google may use prompts and answers to improve its products, with human review, the AI consent text says so (version 2026-12-13). The Privacy Notice (version 2026-12-13, M5B step 6) names the Gemini API and processing outside India, as real users get it on the paid tier. **Free tier for development and tests only:** Google's terms say "Do not submit sensitive, confidential, or personal information to the Unpaid Services", so the app refuses the free tier (prices of 0) in production. Before real users: the paid tier (Cloud Billing on the key's project), with a new consent text, or another provider. | No payment card is available for Azure OpenAI or Google Cloud's free trials (owner, 2026-12-13); the Gemini API's free tier needs none and costs nothing, which unblocks M5B step 5 now. It has function calling, and India is a supported region. The paid tier, on the same API, stops the use of data to improve products (Google then keeps prompts and answers 55 days to detect misuse). Trade-offs: no data residency in India on either tier, so the Privacy Notice's promise (§5) must change; the free tier's rate limits are low and per project; and SECURITY.md §10.7 (no training use) is met only by the paid tier. Replaces Azure OpenAI, `gpt-4.1-mini`, Standard deployment in South India (approved 2026-12-12, not built further). |
+| D-26 | AI model tier (approved 2026-12-09) | Start with the chosen provider's **fast, low-cost tier** (Haiku-, mini- or Flash-class), as **one setting**, `AI_MODEL`. Every question uses that model. | Questions about the user's own records need tool calls and short answers, not deep reasoning, so the cheapest capable tier fits while usage is unknown. Changing the setting changes the model; nothing else depends on it. Alternative considered: a larger model by default. |
+| D-27 | Turning the AI assistant off (approved 2026-12-09) | Withdrawing AI consent **immediately and permanently deletes all of that user's AI conversations and messages** (no 30-day grace period) and stops every call to the provider. The per-question usage records (time and token counts, no message content) stay, for the daily limits in D-29. | DPDP Act 2023: processing based on consent stops when consent is withdrawn, and the data kept only for that purpose is erased. Alternative considered: keep conversations for the usual 180 days after the assistant is turned off. |
+| D-28 | Transaction notes and the AI (approved 2026-12-09) | **Never sent to the AI provider.** The assistant's tools return only aggregates, or a transaction's date, amount, type, category and merchant. | Notes are free text: they can name other people or hold anything the user typed. The assistant can answer spending questions without them. |
+| D-29 | AI usage limits (approved 2026-12-09) | **30 questions per user per day** (the user's local day) and a **server-wide spending cap of US$2 per day** (UTC day). The cap is counted from the token usage the provider reports, at configured prices. Settings: `AI_DAILY_QUESTION_LIMIT`, `AI_DAILY_SPEND_CAP_USD`; a cap of 0 turns the assistant off for everyone. | Keeps the bill (Azure for Students credit) predictable and limits abuse. Deleting conversations does not reset either limit. |
 
 ## 2. Approved directions with recommended details
 
@@ -60,19 +66,19 @@ None at present. D-08, D-13, D-14, D-16 and D-17 were approved on 2026-12-02 and
 
 ## 5. Deferred decisions
 
-No external provider is selected yet. Code must go through provider-independent interfaces so any provider can be plugged in later, and development uses console or fake implementations.
+The email provider is not selected yet (D-09 OCR, D-10 AI and D-12 hosting were decided and moved to §1). Code must go through provider-independent interfaces so any provider can be plugged in later, and development uses console or fake implementations.
 
 | ID | Decision | Interface kept | Development stand-in | Decide by |
 |---|---|---|---|---|
-| D-10 | AI / LLM provider | `LlmClient` (chat with tool calling, token usage reporting) | Fake client returning scripted answers | Start of M8 (AI assistant) |
-| D-09 | OCR provider | `OcrProvider.extract(image) -> OcrResult` (raw text, fields, confidence) | Fake provider with fixture receipts | Start of M6 (receipts) |
-| D-11 | Email provider | `EmailSender.send(message)` behind the `email_outbox` table | `ConsoleEmailSender` (logs to console) | Start of M5 (email) |
+| D-11 | Email provider | `EmailSender.send(message)` behind the `email_outbox` table | `ConsoleEmailSender` (logs to console) | Start of M6 (email) |
 
 Criteria to use when these are decided: data-processing terms (no training on customer data, data location, retention), cost per user, accuracy for Indian receipts and formats (India is the primary market, D-15), and how easy it is to swap the provider later.
 
+**D-10 (decided 2026-12-12, changed 2026-12-13).** The owner asked on 2026-12-09 for a comparison of providers that can process data **in India**, because the Privacy Notice (§5) promises that data stays in India: Azure OpenAI in Central or South India, Google Vertex AI in Mumbai, and Claude's API as a reference. Azure OpenAI in South India was chosen on 2026-12-12. On 2026-12-13 the owner changed to the Gemini API's free tier, which needs no payment card, accepting processing outside India; see §1.
+
 ## 6. Outstanding questions
 
-1. Once an AI provider is chosen: is sending aggregated, minimised financial data to that provider acceptable, and what retention is acceptable?
+1. ~~Once an AI provider is chosen: is sending aggregated, minimised financial data to that provider acceptable, and what retention is acceptable?~~ Answered by D-10 (2026-12-13): the minimised data listed on the AI consent screen goes to Google's Gemini API. On the free tier Google may use it to improve its products and its terms forbid personal information, so only invented data goes there until the paid tier is used. Google keeps prompts and answers 55 days to detect misuse; Privacy Notice version 2026-12-13 says so (§3, §5, §6).
 2. Once an OCR provider is chosen: is sending receipt images to a third party acceptable, or must OCR stay on our own server?
 3. Should unverified accounts expire after a period once email verification ships (D-21)?
 4. Should budgets support rollover of unspent amounts, and is salary-cycle budgeting (F-57) wanted soon after the MVP?
@@ -87,3 +93,7 @@ Criteria to use when these are decided: data-processing terms (no training on cu
 | 2026-12-02 | Product owner approved the previously proposed D-08, D-13, D-14, D-16 and D-17 unchanged. |
 | 2026-12-04 | Product owner approved D-24 (an in-use category cannot be deleted; archive instead) and D-25 (one level of sub-categories), both as implemented in T-201. PRD FR-05 aligned with D-24. |
 | 2026-12-06 | Product owner approved D-12: Azure for Students (Central India) for the first deployment, DigitalOcean BLR1 as the paid production path. |
+| 2026-12-08 | Product owner approved D-09: Tesseract on our own server for receipt scanning, images only at first. Receipts and the AI assistant move up to M5 (M5A, M5B); automation and email become M6. |
+| 2026-12-09 | Product owner approved D-26 (fast, low-cost model tier as one setting), D-27 (turning the assistant off deletes its conversations at once), D-28 (transaction notes are never sent to the AI) and D-29 (30 questions per user per day, US$2 per day server-wide). D-10 stays deferred until providers that process data in India are compared, before M5B step 5. |
+| 2026-12-12 | Product owner approved D-10: Azure OpenAI, `gpt-4.1-mini`, Standard (regional) deployment in South India, after confirming the quota on the Azure for Students subscription. The AI consent text now names it (version 2026-12-12). |
+| 2026-12-13 | Product owner changed D-10 to Google's Gemini Developer API (`gemini-3.5-flash-lite`, free tier), because no payment card is available for Azure OpenAI or Google Cloud's trials. The free tier may process data outside India and Google may use it to improve its products; the AI consent text says so (version 2026-12-13) and the Privacy Notice will (M5B step 6). Google's terms forbid personal information on the free tier, so the app refuses it in production. |

@@ -56,7 +56,11 @@ class HomeShell extends StatelessWidget {
       label: 'More',
       icon: Icons.more_horiz,
       selected: Icons.more_horiz,
-      also: [AppRoutes.categories, AppRoutes.incomeSources],
+      also: [
+        AppRoutes.categories,
+        AppRoutes.incomeSources,
+        AppRoutes.assistant,
+      ],
     ),
   ];
 

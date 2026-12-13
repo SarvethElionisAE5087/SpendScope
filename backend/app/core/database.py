@@ -4,7 +4,8 @@ Services own transaction boundaries (docs/ARCHITECTURE.md §4.1): this module ne
 Anything a request leaves uncommitted is rolled back when its session closes.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from functools import lru_cache
 
 from sqlalchemy import Engine, create_engine, text
@@ -43,6 +44,15 @@ def get_db() -> Iterator[Session]:
         yield session
     finally:
         session.close()
+
+
+SessionFactory = Callable[[], AbstractContextManager[Session]]
+
+
+def get_task_session_factory() -> SessionFactory:
+    """FastAPI dependency: sessions for work that runs after the response has been sent
+    (background tasks), when the request's own session is already closed."""
+    return get_session_factory()
 
 
 def check_database(session: Session) -> None:

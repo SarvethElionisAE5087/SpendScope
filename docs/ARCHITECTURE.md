@@ -113,7 +113,7 @@ lib/
     ├── welcome/   [M0]        ├── auth/        [M1]         ├── onboarding/ [M1]
     ├── profile/   [M1, data]  ├── transactions/ [M2]        ├── categories/ [M2]
     ├── income_sources/ [M2]   ├── budgets/  ├── goals/      ├── dashboard/  (M3)
-    ├── reports/               ├── receipts/                 ├── assistant/
+    ├── reports/               ├── receipts/ (M5A)           ├── assistant/ (M5B)
     └── settings/
         each with:
         ├── data/          # DTOs (json_serializable/freezed), API data sources, repositories
@@ -257,23 +257,32 @@ Full endpoint list in [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 ```
 App ──POST /assistant/conversations/{id}/messages {content}──▶ API (user from JWT)
 API assistant_service:
-  1. Check user consent (ai_enabled) and rate limit.
+  1. Check user consent (current consent version) and the daily limits (D-29); save the question.
   2. Build prompt: system instructions + recent conversation turns + user message.
      No raw financial data is pre-loaded beyond a small profile summary (currency, time zone).
-  3. Call LLM via LlmClient with a fixed set of read-only tools:
-       get_spending_summary(start, end, group_by), list_transactions(filters, limit≤50),
-       get_budget_status(month), get_goal_progress(), get_income_summary(start, end)
+  3. Call LLM via LlmClient with a fixed set of read-only tools (built in M5B step 2,
+     app/services/assistant_tools.py):
+       get_spending_summary(start_date, end_date)    income, spending, net, savings rate
+       get_category_breakdown(start_date, end_date)  spending per main category
+       get_budget_status(month)                      this month or earlier
+       get_goal_progress()
+     A period is at most 366 days. No tool lists single transactions (list_transactions
+     was left out: it would send merchants, which come from OCR text, and invites notes).
+     At most 6 model calls and 10 tool calls per question.
   4. When the model calls a tool, the backend executes it with the authenticated user_id
      bound by the server. The model never supplies or sees a user_id.
-  5. Tool results are minimised (aggregates, rounded where possible, no email or account identifiers).
+  5. Tool results are minimised (aggregates, rounded where possible, no email or account identifiers,
+     never transaction notes, D-28).
   6. Final answer stored in ai_messages (with token usage), returned to the app.
      Streaming via Server-Sent Events can be added later.
 ```
 
+In the app (M5B step 3, `features/assistant/`): More → AI assistant shows an introduction until the user turns the assistant on in its consent screen, then the chats and today's questions left. A chat sends one question at a time and shows the answer with what it looked up, and the cards of any transactions it drafted (step 4). The answer is shown as plain text, never as links or formatting, because it can repeat text from the user's records.
+
 Guardrails:
 
-- Provider-agnostic `LlmClient` interface; no provider selected yet (D-10, deferred); a fake client is used in development and tests. API key only in backend environment (`AI_API_KEY`).
-- Read-only tools in Phase 2, plus one drafting tool scoped on 2026-12-04 (F-47, T-522): `propose_transaction(type, amount, occurred_on, category, merchant)` validates its arguments and stores a draft in the assistant message. It never writes a transaction. The app shows the draft as a card that opens the pre-filled quick-add form; only `POST /assistant/messages/{id}/confirm`, sent when the user taps Save, creates it (`source = 'assistant'`).
+- Provider-agnostic `LlmClient` interface. The provider is Google's Gemini Developer API, `gemini-3.5-flash-lite` (D-10, M5B step 5: `app/integrations/gemini.py`, `generateContent` through httpx). Its free tier is for development only, because Google's terms forbid personal information on it; production needs the paid tier. A fake client is used in development and tests. The API key only in the backend environment (`AI_API_KEY`).
+- Read-only tools in Phase 2, plus one drafting tool scoped on 2026-12-04 and built in M5B step 4 (F-47, T-522): `propose_transaction(type, amount, occurred_on, category, merchant)` validates its arguments (a category by name, matched to one of the user's; no note) and the draft is stored with its tool call, at most 3 per question. It never writes a transaction. The app shows the draft as a card under the answer that opens the pre-filled transaction form; only `POST /assistant/messages/{id}/confirm`, sent when the user taps Save, creates it (`source = 'assistant'`), from the fields the user reviewed.
 - Tool argument validation (date ranges capped, limits capped) to stop prompt injection from widening queries.
 - Text from the user's own records (notes, merchant names, OCR text) is treated as data in prompts, never as instructions.
 - Answers include the period and figures used; a standard "not financial advice" note for advice-like questions.
@@ -311,7 +320,16 @@ Provider options (decision deferred, see [DECISIONS.md §5](DECISIONS.md#5-defer
 | LLM with vision | Strong field extraction and categorisation in one call | Cost, same privacy concern as cloud OCR |
 | On-device Google ML Kit | Free, private, fast | Android only (no Windows), raw text only |
 
-No OCR provider is selected yet (D-09, deferred). The code depends only on the `OcrProvider` interface, with a fake provider for development and tests; the table above is input for the later choice. OCR results are never saved without user confirmation.
+**Chosen (D-09, 2026-12-08): Tesseract on our own server**, images only (JPEG, PNG) at first. The code depends only on the `OcrProvider` interface, with a fake provider for tests, so a cloud provider can be added later with the separate `cloud_ocr_enabled` opt-in. OCR results are never saved without user confirmation.
+
+**Built so far (2026-12-08):** steps 2–8 of the flow above.
+- **Upload (T-508):** PNG is kept as PNG (screenshots stay sharp) and images are re-encoded without metadata. The same file uploaded twice returns the first receipt.
+- **Reading (T-509, T-519):** a FastAPI background task, as allowed in step 5.
+  - `app/integrations/ocr.py` runs Tesseract on a grayscale copy of the cleaned image (enlarged to at least 1200 px wide), with `--psm 4` and TSV output for word confidences.
+  - `app/services/receipt_parsing.py` masks UPI IDs, emails and phone numbers, recognises UPI screenshots, and suggests the fields.
+  - The job runner (D-08) can take this over later without changing the API.
+- **Confirming (T-521, server side):** `POST /receipts/{id}/confirm` reuses the transaction validation (`transaction_service.add_transaction`) and links the receipt in the same commit.
+- **Developer tool:** `python -m tools.scan_receipt <images>` (from `backend/`) runs the same path on local images without the database.
 
 ## 10. Email integration (Phase 2)
 
@@ -335,7 +353,7 @@ No OCR provider is selected yet (D-09, deferred). The code depends only on the `
 |---|---|
 | Local development | Uvicorn on Windows, local PostgreSQL (or Docker later), `ConsoleEmailSender`, fake LLM/OCR providers. |
 | Testing | Pytest against a dedicated PostgreSQL test database, run in GitHub Actions later. |
-| Production (D-12, docs/DEPLOYMENT.md) | Azure Central India. One Container App runs the API (`backend/Dockerfile`, one replica, HTTPS ingress); Container Apps jobs run the migrations (manual) and the nightly purge (scheduled). Azure Database for PostgreSQL Flexible Server 18 keeps 35-day backups; Log Analytics keeps logs 90 days. Object storage for receipts and reports comes with M6/M7. DigitalOcean BLR1 is the paid path. |
+| Production (D-12, docs/DEPLOYMENT.md) | Azure Central India. One Container App runs the API (`backend/Dockerfile`, one replica, HTTPS ingress); Container Apps jobs run the migrations (manual) and the nightly purge (scheduled). Azure Database for PostgreSQL Flexible Server 18 keeps 35-day backups; Log Analytics keeps logs 90 days. Persistent storage for receipt images (M5A) and reports (M7) is needed before they are deployed (DEPLOYMENT.md §7). DigitalOcean BLR1 is the paid path. |
 
 ## 13. Decisions requiring approval
 
@@ -351,10 +369,10 @@ The full record with reasons is in [DECISIONS.md](DECISIONS.md). Summary after t
 | D-06 | Password hashing | Argon2id | Approved |
 | D-07 | Flutter state management | Riverpod | Approved |
 | D-08 | Background jobs | Separate `python -m app.jobs` process, PostgreSQL as the queue | Approved (2026-12-02) |
-| D-09 | OCR provider | Not selected; `OcrProvider` interface | Deferred |
-| D-10 | LLM provider | Not selected; `LlmClient` interface | Deferred |
+| D-09 | OCR provider | Tesseract on our own server, behind `OcrProvider`; images only at first | Approved (2026-12-08) |
+| D-10 | LLM provider | Google Gemini API, `gemini-3.5-flash-lite` (free tier in development; paid tier before real users), behind `LlmClient` | Approved (2026-12-13) |
 | D-11 | Email provider | Not selected; `EmailSender` interface + outbox | Deferred |
-| D-12 | Hosting | Not selected; environment-only configuration, `FileStore` interface | Deferred |
+| D-12 | Hosting | Azure for Students, Central India (docs/DEPLOYMENT.md); `FileStore` interface for files | Approved (2026-12-06) |
 | D-13 | Test database | Real PostgreSQL | Approved (2026-12-02) |
 | D-14 | MVP scope | PRD §4A | Approved (2026-12-02) |
 | D-15 | Primary market | India; INR, en-IN, Asia/Kolkata defaults, configurable per user | Approved (2026-12-02) |

@@ -19,9 +19,12 @@ from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from app.core.legal import CURRENT_AI_CONSENT_VERSION
 from app.main import app
 from app.models import User
 from tests.auth_support import bearer, sign_in
+from tests.image_support import png_bytes
+from tests.llm_support import ScriptedLlmClient
 
 pytestmark = pytest.mark.integration
 
@@ -31,7 +34,9 @@ API = "/api/v1"
 class Person:
     """A signed-in user with one of everything that can be referenced by ID."""
 
-    def __init__(self, client: TestClient, user: User, name: str) -> None:
+    def __init__(
+        self, client: TestClient, user: User, name: str, llm_client: ScriptedLlmClient
+    ) -> None:
         self.client = client
         self.headers = bearer(sign_in(client, user)["access_token"])
         self.category_id = self._create(f"{API}/categories", name=f"{name} food", kind="expense")
@@ -68,6 +73,35 @@ class Person:
         )
         assert response.status_code == 201, response.text
         self.contribution_id = str(response.json()["id"])
+        response = self.request("POST", f"{API}/receipts", files={"file": ("r.png", png_bytes())})
+        assert response.status_code == 202, response.text
+        self.receipt_id = str(response.json()["id"])
+        response = self.request(
+            "POST",
+            f"{API}/assistant/consent",
+            json={"enabled": True, "consent_version": CURRENT_AI_CONSENT_VERSION},
+        )
+        assert response.status_code == 200, response.text
+        self.conversation_id = self._create(f"{API}/assistant/conversations")
+        # The model drafts an expense, which this user has not saved yet.
+        llm_client.call_tools(
+            (
+                "propose_transaction",
+                {
+                    "type": "expense",
+                    "amount": "75.00",
+                    "occurred_on": "2026-12-01",
+                    "category": f"{name} food",
+                },
+            )
+        )
+        response = self.request(
+            "POST",
+            f"{API}/assistant/conversations/{self.conversation_id}/messages",
+            json={"content": f"{name}'s question"},
+        )
+        assert response.status_code == 201, response.text
+        self.draft_id = str(response.json()["message"]["drafts"][0]["id"])
 
     def _create(self, url: str, **body: Any) -> str:
         response = self.client.post(url, headers=self.headers, json=body)
@@ -90,14 +124,24 @@ class Person:
             f"{API}/goals/{self.goal_id}/contributions",
             f"{API}/analytics/dashboard?month=2026-12",
             f"{API}/reports/monthly/2026-12",
+            f"{API}/receipts",
+            f"{API}/assistant/consent",
+            f"{API}/assistant/usage",
+            f"{API}/assistant/conversations",
+            f"{API}/assistant/conversations/{self.conversation_id}",
         ]
         return {url: self.request("GET", url).json() for url in urls}
 
 
 @pytest.fixture
-def people(client: TestClient, user_factory: Callable[..., User]) -> tuple[Person, Person]:
+def people(
+    client: TestClient, user_factory: Callable[..., User], llm_client: ScriptedLlmClient
+) -> tuple[Person, Person]:
     """(asha, ravi): Ravi is the one trying to reach Asha's data."""
-    return Person(client, user_factory(), "Asha"), Person(client, user_factory(), "Ravi")
+    return (
+        Person(client, user_factory(), "Asha", llm_client),
+        Person(client, user_factory(), "Ravi", llm_client),
+    )
 
 
 def without_request_id(body: dict[str, Any]) -> dict[str, Any]:
@@ -168,6 +212,24 @@ PATH_CASES: dict[tuple[str, str], tuple[str, dict[str, Any] | None]] = {
     ("DELETE", f"{API}/goals/{{goal_id}}/contributions/{{contribution_id}}"): (
         "contribution_id",
         None,
+    ),
+    ("GET", f"{API}/receipts/{{receipt_id}}"): ("receipt_id", None),
+    ("GET", f"{API}/receipts/{{receipt_id}}/image"): ("receipt_id", None),
+    ("DELETE", f"{API}/receipts/{{receipt_id}}"): ("receipt_id", None),
+    ("POST", f"{API}/receipts/{{receipt_id}}/reprocess"): ("receipt_id", None),
+    ("GET", f"{API}/assistant/conversations/{{conversation_id}}"): ("conversation_id", None),
+    ("DELETE", f"{API}/assistant/conversations/{{conversation_id}}"): ("conversation_id", None),
+    ("POST", f"{API}/assistant/conversations/{{conversation_id}}/messages"): (
+        "conversation_id",
+        {"content": "What did Asha spend?"},
+    ),
+    ("POST", f"{API}/receipts/{{receipt_id}}/confirm"): (
+        "receipt_id",
+        {"type": "income", "amount": "1.00", "occurred_on": "2026-12-01"},
+    ),
+    ("POST", f"{API}/assistant/messages/{{draft_id}}/confirm"): (
+        "draft_id",
+        {"type": "income", "amount": "1.00", "occurred_on": "2026-12-01"},
     ),
 }
 
@@ -243,6 +305,46 @@ BODY_CASES: dict[tuple[str, str, str], tuple[str, BodyCase]] = {
         "source_id",
         lambda ravi, ref: (f"{API}/transactions/{ravi.income_id}", {"income_source_id": ref}),
     ),
+    # Confirming Ravi's own receipt with Asha's category or income source.
+    ("POST", f"{API}/receipts/{{receipt_id}}/confirm", "category_id"): (
+        "category_id",
+        lambda ravi, ref: (
+            f"{API}/receipts/{ravi.receipt_id}/confirm",
+            {"type": "expense", "amount": "1.00", "occurred_on": "2026-12-01", "category_id": ref},
+        ),
+    ),
+    ("POST", f"{API}/receipts/{{receipt_id}}/confirm", "income_source_id"): (
+        "source_id",
+        lambda ravi, ref: (
+            f"{API}/receipts/{ravi.receipt_id}/confirm",
+            {
+                "type": "income",
+                "amount": "1.00",
+                "occurred_on": "2026-12-01",
+                "income_source_id": ref,
+            },
+        ),
+    ),
+    # Saving Ravi's own assistant draft with Asha's category or income source.
+    ("POST", f"{API}/assistant/messages/{{draft_id}}/confirm", "category_id"): (
+        "category_id",
+        lambda ravi, ref: (
+            f"{API}/assistant/messages/{ravi.draft_id}/confirm",
+            {"type": "expense", "amount": "1.00", "occurred_on": "2026-12-01", "category_id": ref},
+        ),
+    ),
+    ("POST", f"{API}/assistant/messages/{{draft_id}}/confirm", "income_source_id"): (
+        "source_id",
+        lambda ravi, ref: (
+            f"{API}/assistant/messages/{ravi.draft_id}/confirm",
+            {
+                "type": "income",
+                "amount": "1.00",
+                "occurred_on": "2026-12-01",
+                "income_source_id": ref,
+            },
+        ),
+    ),
 }
 
 
@@ -312,6 +414,8 @@ def test_lists_show_only_the_users_own_data(people: tuple[Person, Person]) -> No
         asha.source_id,
         asha.transaction_id,
         asha.income_id,
+        asha.receipt_id,
+        asha.conversation_id,
     }
 
     seen = set()
@@ -319,11 +423,13 @@ def test_lists_show_only_the_users_own_data(people: tuple[Person, Person]) -> No
         f"{API}/categories?include_archived=true",
         f"{API}/income-sources",
         f"{API}/transactions",
+        f"{API}/receipts",
+        f"{API}/assistant/conversations",
     ):
         seen |= {item["id"] for item in ravi.request("GET", url).json()["items"]}
 
     assert seen.isdisjoint(asha_ids)
-    assert len(seen) == 6  # Ravi's own six rows
+    assert len(seen) == 8  # Ravi's own eight rows
     assert (
         ravi.request("GET", f"{API}/users/me").json()["display_name"]
         != asha.snapshot()[f"{API}/users/me"]["display_name"]

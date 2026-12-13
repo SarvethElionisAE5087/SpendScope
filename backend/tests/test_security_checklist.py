@@ -17,9 +17,11 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
 
+from app.core.legal import CURRENT_AI_CONSENT_VERSION
 from app.main import app
 from app.schemas.common import MoneyInput, SignedMoneyInput
 from tests.auth_support import STRONG_PASSWORD, register_payload
+from tests.llm_support import ScriptedLlmClient
 
 API = "/api/v1"
 
@@ -91,11 +93,12 @@ def test_signed_money_allows_withdrawals_but_not_zero() -> None:
 
 @pytest.mark.integration
 def test_a_full_flow_logs_no_secrets_or_financial_details(
-    client: TestClient, caplog: pytest.LogCaptureFixture
+    client: TestClient, caplog: pytest.LogCaptureFixture, llm_client: ScriptedLlmClient
 ) -> None:
     caplog.set_level(logging.DEBUG)
     email = f"log-check-{uuid.uuid4().hex[:8]}@example.test"
     merchant, note, amount = "Zephyr Secret Shop", "very private note", "12345.67"
+    question, answer = "Did I pay Quokka Dental?", "Yes, Quokka Dental got it."
 
     registered = client.post(f"{API}/auth/register", json=register_payload(email=email)).json()
     client.post(f"{API}/auth/login", json={"email": email, "password": "wrong-password-xyz"})
@@ -111,6 +114,19 @@ def test_a_full_flow_logs_no_secrets_or_financial_details(
     client.post(f"{API}/transactions", headers=headers, json=spend)
     client.post(f"{API}/transactions", headers=headers, json={**spend, "amount": 12.5})
     client.get(f"{API}/transactions/export.csv", headers=headers)
+    client.post(
+        f"{API}/assistant/consent",
+        headers=headers,
+        json={"enabled": True, "consent_version": CURRENT_AI_CONSENT_VERSION},
+    )
+    conversation = client.post(f"{API}/assistant/conversations", headers=headers).json()["id"]
+    llm_client.answer(answer)
+    asked = client.post(
+        f"{API}/assistant/conversations/{conversation}/messages",
+        headers=headers,
+        json={"content": question},
+    )
+    assert asked.status_code == 201, asked.text
     client.post(f"{API}/users/me/export", headers=headers)
     client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
     client.request("DELETE", f"{API}/users/me", headers=headers, json={"password": "wrong-pw"})
@@ -128,6 +144,7 @@ def test_a_full_flow_logs_no_secrets_or_financial_details(
         merchant,
         note,
         amount,
+        "Quokka",  # in the question and in the answer
     ]:
         assert secret not in logged
 

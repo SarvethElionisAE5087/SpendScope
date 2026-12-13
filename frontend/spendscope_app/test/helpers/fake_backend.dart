@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -41,6 +42,7 @@ class FakeResponse {
 /// requests get a 404 problem.
 class FakeBackend implements HttpClientAdapter {
   final Map<String, FakeHandler> _handlers = {};
+  final Map<String, Future<void>> _holds = {};
 
   /// Every request received, in order.
   final List<RequestOptions> requests = [];
@@ -53,6 +55,14 @@ class FakeBackend implements HttpClientAdapter {
 
   void reply(String method, String path, int status, [Object? body]) =>
       on(method, path, (_) => FakeResponse(status, body));
+
+  /// Makes requests to [method] [path] wait until the returned completer
+  /// completes, so a test can choose which reply arrives last.
+  Completer<void> hold(String method, String path) {
+    final release = Completer<void>();
+    _holds['$method $path'] = release.future;
+    return release;
+  }
 
   List<RequestOptions> requestsTo(String method, String path) => [
     for (final request in requests)
@@ -76,7 +86,12 @@ class FakeBackend implements HttpClientAdapter {
         reason: 'The test backend is offline.',
       );
     }
-    final handler = _handlers['${options.method} ${options.path}'];
+    final key = '${options.method} ${options.path}';
+    final hold = _holds[key];
+    if (hold != null) {
+      await hold;
+    }
+    final handler = _handlers[key];
     final response =
         handler?.call(options) ?? FakeResponse.problem(404, 'not_found');
     final hasBody = response.body != null;

@@ -38,7 +38,8 @@ CSV_COLUMNS = [
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 # Never exported: secrets, and the owner ID that every row would repeat.
-EXCLUDED_COLUMNS = frozenset({"password_hash", "token_hash", "user_id"})
+# storage_key is an internal file path; the images are served by GET /receipts/{id}/image.
+EXCLUDED_COLUMNS = frozenset({"password_hash", "token_hash", "user_id", "storage_key"})
 EXPORT_FORMAT = "spendscope-export"
 EXPORT_VERSION = 1
 

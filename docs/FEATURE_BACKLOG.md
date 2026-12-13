@@ -21,17 +21,20 @@ Estimates assume one developer part-time to full-time; treat them as ranges, not
 | **M2 – Core tracking** | Daily manual tracking works on both platforms | F-06, F-07, F-04, F-05 | 2–3 weeks |
 | **M3 – Planning and insight** | Budgets, goals, dashboard | F-08, F-09, F-10, F-11 | 2–3 weeks |
 | **M4 – MVP hardening and release** | Usable private/closed beta (public release waits for T-505, see D-21) | F-12, F-14, security checklist, hosting (D-12), Android release build, Windows installer (MSIX) | 2 weeks |
-| **M5 – Phase 2a** | Automation and communication | F-22 recurring, F-25/F-26 email + preferences, F-28 budget alerts, email verification and password reset (**public release gate**) | 3–4 weeks |
-| **M6 – Phase 2b** | Receipts | F-20, F-21 | 3–4 weeks |
+| **M5 – Phase 2a** | **M5A** receipt and UPI screenshot scanning; **M5B** AI assistant (moved up by the owner, 2026-12-08) | M5A: F-20, F-21 (T-508 – T-510, T-519 – T-521; OCR with Tesseract on our server, D-09; images only at first). M5B: F-27 (T-514 – T-518, T-522, the AI part of T-523) | 6–8 weeks |
+| **M6 – Phase 2b** | Automation and communication | F-22 recurring, F-25/F-26 email + preferences, F-28 budget alerts, email verification and password reset (**public release gate**) | 3–4 weeks |
 | **M7 – Phase 2c** | Reports | F-23, F-24, F-29 | 2–3 weeks |
-| **M8 – Phase 2d** | AI assistant | F-27 | 3–4 weeks |
 | **Later** | Future enhancements | F-40 – F-56 | — |
 
 MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 **Status (2026-12-04):** M0 Flutter work is complete (T-010, T-011, T-013). M0 backend work is complete except CI (T-008, needs a GitHub remote) and the Dart `Money` type (T-012). Local PostgreSQL 18.7 is installed. M1 is complete (T-101 – T-110, plus the consent record, migration 0003), merged into `main` and verified on the Android emulator. M2 is complete (T-201 – T-208, plus T-012), verified on the Android emulator and the Windows desktop app, and merged into `main`. M3 is complete (T-301 – T-306), verified on the Android emulator and Windows, and merged into `main`. M4 is in progress on `feature/m4-release`: T-304 (carried over from M3), T-401, T-402, T-407 and T-409 are done. T-409 still needs the owner's lawyer review before external users; see `docs/legal/REVIEW_CHECKLIST.md`. Details in [DEVELOPMENT_LOG.md](../DEVELOPMENT_LOG.md).
 
-**Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites, so T-504 and T-505 can be pulled forward to right after M4 if a public launch is wanted sooner.
+**Status (2026-12-08):** M4 is merged into `main` (the signed Android bundle was verified first). The T-404 hosting scaffolding is merged too; the live Azure deployment waits until after M5, so M5's migrations are built and tested locally first. M5A is in progress on `feature/m5-ocr-ai`. On the server, T-508 (upload and private storage), T-509 (Tesseract reading and the receipt parser), T-519 (UPI screenshots) and the server part of T-521 are done; the Flutter capture and review screens (T-510, T-520) are built and wait for the owner's device test with real paper receipts.
+
+**Status (2026-12-09):** M5A's Android checks passed on the emulator (share, gallery, camera); the Windows check is the owner's. M5B started on `feature/m5b-assistant` with decisions D-26 – D-29, in six steps: (1) database, consent, conversations and limits with a fake model — done; (2) read-only tools and isolation tests — done; (3) Flutter consent and chat screens — done; (4) expense drafts (T-522) — done; (5) the real provider adapter, after comparing providers that process data in India (D-10), and the injection and hallucination tests (T-518) — built 2026-12-13 with Google's Gemini API on its free tier (D-10), live check passed 10 of 10; (6) Privacy Notice and terms — done 2026-12-13 (version `2026-12-13` names the Gemini API and processing outside India).
+
+**Public release gate (D-21):** email verification and password reset (T-505) must be complete before SpendScope is released publicly. The email-sender interface and outbox (T-504) are prerequisites. Since 2026-12-08 they are in M6, after receipts and the AI assistant; pull T-504 and T-505 forward if a public launch is wanted sooner.
 
 ## 2. What to build first
 
@@ -129,22 +132,22 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-505 | F-25 | Email verification and password reset (**required before public release**) | P0 | M |
 | T-506 | F-26 | Notification preferences UI and enforcement, unsubscribe tokens | P0 | S |
 | T-507 | F-28 | Budget threshold alerts (in-app + email) with dedupe | P0 | S |
-| T-508 | F-20 | Receipt upload endpoint, FileStore, image re-encoding/EXIF strip | P0 | M |
-| T-509 | F-21 | OcrProvider interface + chosen provider + parser to Decimal | P0 | L |
-| T-510 | F-20/21 | Flutter: camera capture (Android), file pick/drag-drop (Windows), review screen | P0 | M |
+| T-508 | F-20 | Receipt upload endpoint, FileStore, image re-encoding/EXIF strip (**done** 2026-12-08: migration `0010`, `POST/GET/DELETE /receipts`, `GET /receipts/{id}/image`, local `FileStore`, JPEG/PNG checked by content and re-encoded without metadata, the same file returns the first receipt, images deleted with the receipt, an erased transaction or the account; body size limits for every request) | P0 | M |
+| T-509 | F-21 | OcrProvider interface + chosen provider + parser to Decimal (**done** 2026-12-08 on the server: Tesseract (D-09) in a background task after upload, receipt parser for merchant, date, total and tax, `reprocess`, `confirm`; line items and `suggested_category_id` later) | P0 | L |
+| T-510 | F-20/21 | Flutter: camera capture (Android), file pick/drag-drop (Windows), review screen (**built** 2026-12-08: Transactions → Scan receipt; upload, waiting while the server reads, Try again (reprocess) or Enter details yourself; review in the transaction form, pre-filled, with the image and warnings, saved through `confirm`; device test by the owner still open) | P0 | M |
 | T-511 | F-23/24 | PDF monthly report and transaction PDF (ReportLab or fpdf2) | P0 | M |
 | T-512 | F-23 | Monthly report email (opt-in) | P1 | S |
 | T-513 | F-29 | Advanced analytics (year view, merchants, averages) | P1 | M |
-| T-514 | F-27 | LlmClient interface + provider adapter | P0 | M |
-| T-515 | F-27 | Scoped read-only tools + isolation tests (model cannot reach other users) | P0 | M |
-| T-516 | F-27 | Conversations, consent, quotas, retention | P0 | M |
-| T-517 | F-27 | Flutter: chat UI, consent screen | P0 | M |
-| T-518 | F-27 | Prompt-injection and hallucination test set | P1 | S |
-| T-519 | F-20/21 | UPI payment screenshots (GPay, PhonePe, Paytm, BHIM): detect, extract payee, amount, time, UTR and status; mask UPI IDs and phone numbers; duplicate warning by UTR (scoped 2026-12-04, API_DOCUMENTATION.md §3.15) | P0 | M |
-| T-520 | F-20 | Flutter capture routes: Android gallery and share-to-SpendScope; Windows paste (Ctrl+V) and drag and drop; all open the pre-filled quick-add form for confirmation | P0 | M |
-| T-521 | F-20 | `receipt_id` on transactions (read from `receipts.transaction_id`), receipt badge and image view on the transaction | P0 | S |
-| T-522 | F-27, F-47 | Chat expense logging: `propose_transaction` draft, confirmation card opening quick-add, `POST /assistant/messages/{id}/confirm`, `source = 'assistant'` | P0 | M |
-| T-523 | F-27 | Separate cloud OCR consent (`cloud_ocr_enabled`) and AI consent screens; both described in the privacy notice (T-409) | P0 | S |
+| T-514 | F-27 | LlmClient interface + provider adapter (interface with fake and disabled clients **built** 2026-12-09; Gemini API adapter **built** 2026-12-13, M5B step 5, D-10: `gemini-3.5-flash-lite`, `generateContent` through httpx) | P0 | M |
+| T-515 | F-27 | Scoped read-only tools + isolation tests (model cannot reach other users) (**built** 2026-12-09, M5B step 2: spending summary, category breakdown, budget status, goal progress; no IDs, notes never sent, D-28) | P0 | M |
+| T-516 | F-27 | Conversations, consent, quotas, retention (**built** 2026-12-09, M5B step 1: consent with its version; turning off deletes the conversations, D-27; 30 questions per user per day and a US$2 daily cap, D-29; 180-day conversation and 30-day usage purge) | P0 | M |
+| T-517 | F-27 | Flutter: chat UI, consent screen (**built** 2026-12-09, M5B step 3: More → AI assistant; consent screen with what is sent, never sent and kept, its version, and a switch whose Off warns that every chat is deleted; chat list; chat with history, questions left today and error states; tested against the fake model) | P0 | M |
+| T-518 | F-27 | Prompt-injection and hallucination test set (**built** 2026-12-13, M5B step 5: `tests/test_assistant_safety.py` without a model, and `tests/test_assistant_live.py`, ten questions to the real model, opt-in with `RUN_LIVE_AI=1`; 10 of 10 passed against `gemini-3.5-flash-lite` on 2026-12-13) | P1 | S |
+| T-519 | F-20/21 | UPI payment screenshots (GPay, PhonePe, Paytm, BHIM): detect, extract payee, amount, time, UTR and status; mask UPI IDs and phone numbers; duplicate warning by UTR (scoped 2026-12-04, API_DOCUMENTATION.md §3.15) (**server done** 2026-12-08; tuning on real screenshots continues) | P0 | M |
+| T-520 | F-20 | Flutter capture routes: Android gallery and share-to-SpendScope; Windows paste (Ctrl+V) and drag and drop; all open the pre-filled quick-add form for confirmation (**built** 2026-12-08: `image_picker`, `receive_sharing_intent`, `desktop_drop` 0.8.4, `pasteboard`; shared images wait until the user is signed in; pasted Windows bitmaps become PNG in the app; device test by the owner still open) | P0 | M |
+| T-521 | F-20 | `receipt_id` on transactions (read from `receipts.transaction_id`), receipt badge and image view on the transaction (server part **done** 2026-12-08: `receipt_id` in transaction responses; the Flutter badge and image view come with T-510) | P0 | S |
+| T-522 | F-27, F-47 | Chat expense logging: `propose_transaction` draft, confirmation card opening quick-add, `POST /assistant/messages/{id}/confirm`, `source = 'assistant'` (**built** 2026-12-09, M5B step 4: at most 3 drafts per question, category by name, no note; the card opens the pre-filled transaction form; migration `0012`; the fake model drafts "Spent 450 on groceries" for device checks) | P0 | M |
+| T-523 | F-27 | Separate cloud OCR consent (`cloud_ocr_enabled`) and AI consent screens; both described in the privacy notice (T-409; the AI part since version 2026-12-13, M5B step 6). The cloud OCR part waits until a cloud OCR provider is added: Tesseract runs on our server (D-09) | P0 | S |
 
 ### Future enhancements (kept from the product vision)
 
@@ -181,6 +184,6 @@ Environment status verified on 2026-12-02. Setup history and machine-specific pa
 | Visual Studio with "Desktop development with C++" | Flutter Windows builds | Done: Build Tools with the C++ workload and ATL installed by the owner 2026-12-04; Developer Mode on; first Windows build and check passed |
 | PostgreSQL (local) | T-003, T-004, T-007 and all DB work | Done: PostgreSQL 18.7 at `C:\PostgreSQL\18`, localhost only; databases `spendscope` and `spendscope_test`. Windows service registration needs one elevated command (DEVELOPMENT_LOG.md) |
 | Primary market confirmation (D-15) | Default currency/locale/time zone, default categories, privacy baseline | Done: India approved 2026-12-02 (INR, en-IN, Asia/Kolkata) |
-| Terms of use and privacy notice (T-409) | **Any sign-up by someone outside the team** | Not written. The app records consent to the placeholder version `draft-2026-12`; that consent is not meaningful until the documents exist (DPDP Act) |
+| Terms of use and privacy notice (T-409) | **Any sign-up by someone outside the team** | Written (version `2026-12-13`, naming the Gemini API); the owner's lawyer review is still open (docs/legal/REVIEW_CHECKLIST.md) |
 | Outstanding decisions | Various | See [DECISIONS.md](DECISIONS.md) §3 and §4 |
-| AI, OCR, email and hosting providers | M4 hosting, M5–M8 | Deliberately deferred; provider-independent interfaces kept |
+| AI, OCR, email and hosting providers | M4 hosting, M5–M7 | Hosting (D-12, Azure) and OCR (D-09, Tesseract on our server) decided; AI (D-10) and email (D-11) providers still deferred behind provider-independent interfaces |

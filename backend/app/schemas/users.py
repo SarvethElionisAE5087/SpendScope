@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.legal import has_current_ai_consent
 from app.models import User, UserFinancialProfile
 from app.schemas.auth import UserRead
 from app.schemas.common import (
@@ -53,7 +54,8 @@ class ProfileRead(BaseModel):
             household_size=profile.household_size,
             dependents=profile.dependents,
             financial_goals_note=profile.financial_goals_note,
-            ai_assistant_enabled=profile.ai_assistant_enabled,
+            # False too when the user agreed to an older AI consent text than the current one.
+            ai_assistant_enabled=has_current_ai_consent(profile),
         )
 
 

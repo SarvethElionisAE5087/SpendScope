@@ -249,4 +249,4 @@ def test_list_indexes_skip_deleted_rows_and_sort_newest_first(db_session: Sessio
 def test_the_choices_match_docs_database_md() -> None:
     assert TRANSACTION_TYPES == ("income", "expense")
     assert set(PAYMENT_METHODS) == {"cash", "card", "upi", "bank_transfer", "wallet", "other"}
-    assert set(TRANSACTION_SOURCES) == {"manual", "receipt", "recurring", "import"}
+    assert set(TRANSACTION_SOURCES) == {"manual", "receipt", "recurring", "import", "assistant"}

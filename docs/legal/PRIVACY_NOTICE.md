@@ -1,6 +1,6 @@
 # SpendScope Privacy Notice
 
-Version 2026-12 · Last updated 6 December 2026. Written for India's Digital Personal Data Protection Act, 2023 (the "DPDP Act").
+Version 2026-12-13 · Last updated 13 December 2026. Written for India's Digital Personal Data Protection Act, 2023 (the "DPDP Act").
 
 ## In short
 
@@ -9,6 +9,7 @@ Version 2026-12 · Last updated 6 December 2026. Written for India's Digital Per
 - We do **not** sell your data, show ads, or use your data to train AI models.
 - You can download all your data, correct it, or delete your account at any time from **More → Your data**.
 - Receipt scanning and the AI assistant are **optional** and **off until you turn them on**.
+- If you turn on the AI assistant, your questions and the figures needed to answer them are sent to **Google's Gemini API**, which may process them **outside India** (sections 3 and 5).
 
 ## 1. Who we are
 
@@ -46,24 +47,30 @@ These features are planned and are not yet available. They will stay off until y
 **AI assistant.**
 
 - **What you can do:** ask questions such as "How much did I spend on food last month?", or type "Spent 450 on groceries".
-- **How it answers:** SpendScope looks up only your own records and sends the AI provider your question with the minimum figures needed, such as totals for a period.
-- **Never sent to the provider:** your email, name, date of birth, password or images.
+- **Who answers:** Google's **Gemini API** (Google LLC), the AI provider. SpendScope looks up only your own records and sends Google your question with the minimum figures needed to answer it.
+- **Sent to Google:** your messages, with the earlier messages of the same chat; totals for a period (income, spending, savings rate and spending by category); the names of your categories, and your budgets and savings goals with their amounts and dates; today's date, your time zone and your currency.
+- **Never sent to Google:** notes on your transactions and goal contributions; your transactions one by one, with their merchants and payees; your name, email, date of birth and password; receipt and UPI screenshot images, and the text read from them.
+- **What Google does with it:** Google uses it to answer, and does not use it to improve its products or train its models. It keeps your messages and its answers for 55 days to detect misuse, and authorised Google employees may review those flagged as possible misuse. It may process them outside India (section 5).
 - **Drafts only:** an expense you describe becomes a draft that you confirm before it is saved.
-- **Provider terms:** we only use providers that do not use your data to train their models.
-- **Retention:** conversations are kept for 180 days unless you delete them sooner.
-- **Advice:** answers are for information only and are not financial advice.
+- **Retention:** conversations are kept in SpendScope for 180 days unless you delete them sooner. Turning the assistant off deletes all of them at once.
+- **Advice:** answers can be wrong, and are for information only, not financial advice.
 
 ## 4. Who we share data with
 
-We share personal data only with service providers who process it for us under contract, and only for the purposes above. Today there is one:
+We share personal data only with service providers who process it for us under contract, and only for the purposes above. Today there are two:
 
 - **Microsoft Azure** hosts the SpendScope server, the database with its backups, and the technical records, in Azure's Central India region. It processes them only to provide that service to us, under its data processing terms.
+- **Google** (Google LLC), through its **Gemini API**, receives what section 3 lists for the AI assistant, and only if you turn the assistant on. It processes it to answer your questions, under Google's terms for the paid Gemini API, and does not use it to improve its products.
 
-Before any other service provider receives your data (for example for email, or for receipt scanning and the AI assistant if you turn them on), we will name it here, with what it receives. We may also disclose data when Indian law requires it.
+Before any other service provider receives your data (for example for email, or for receipt scanning if it ever uses an outside service), we will name it here, with what it receives. We may also disclose data when Indian law requires it.
 
 ## 5. Where your data is stored
 
-Your data is stored in India, in Microsoft Azure's Central India region (Pune, Maharashtra). If any of it is ever processed outside India, we will update this notice first and do so only where the DPDP Act allows it.
+Your data is stored in India, in Microsoft Azure's Central India region (Pune, Maharashtra).
+
+**The AI assistant is the exception.** If you turn it on, what section 3 lists is sent to Google's Gemini API, which may process it, and keep it for 55 days, **outside India**, in any country where Google or its agents have facilities. Your records themselves stay in India: Google receives only your messages and the figures needed to answer them. If you prefer that nothing leaves India, keep the assistant off; the rest of SpendScope works without it.
+
+If any other data is ever processed outside India, we will update this notice first. We transfer data outside India only where the DPDP Act allows it.
 
 ## 6. How long we keep it
 
@@ -73,6 +80,7 @@ Your data is stored in India, in Microsoft Azure's Central India region (Pune, M
 | Items you delete in the app (for example a transaction) | Hidden from you at once, and permanently erased 30 days later |
 | Receipt and screenshot images (when available) | Until you delete them or your account |
 | AI conversations (when available) | 180 days, or less if you delete them |
+| Copies of AI assistant messages at Google (when available) | 55 days, to detect misuse |
 | Technical records | 90 days |
 | Data exports you download | Created on request and not kept by us |
 | Backups | Made automatically by our database service and kept for 35 days, so deleted data also disappears from them within 35 days |
@@ -118,4 +126,4 @@ SpendScope is for people aged **18 or over**. When you sign up, you confirm that
 
 ## 12. Changes to this notice
 
-If we change this notice in a way that affects how your data is used, we will show you the new version in the app and ask you to accept it before you continue. Each version is dated and numbered; this is version 2026-12.
+If we change this notice in a way that affects how your data is used, we will show you the new version in the app and ask you to accept it before you continue. Each version is dated and numbered; this is version 2026-12-13.
