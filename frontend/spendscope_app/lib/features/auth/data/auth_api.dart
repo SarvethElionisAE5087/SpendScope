@@ -11,9 +11,10 @@ import 'package:spendscope_app/features/auth/data/account_user.dart';
 /// The terms of use and privacy notice version the user accepts at
 /// registration. Stored by the backend as the consent record (DPDP Act).
 ///
-/// The documents themselves are not written yet; they must exist, and this
-/// version must name them, before anyone outside the team signs up.
-const String currentTermsVersion = '2026-12';
+/// Both documents (docs/legal, bundled in assets/legal) state this version,
+/// which must equal the backend's `CURRENT_TERMS_VERSION`. 2026-12-13: the
+/// Privacy Notice names Google's Gemini API and processing outside India.
+const String currentTermsVersion = '2026-12-13';
 
 /// Result of a successful registration or login.
 class AuthResult {
