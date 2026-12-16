@@ -1006,3 +1006,24 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **Draft:** "Spent 450 on groceries at Fresh Mart" gave a draft card with no follow-up buttons under it.
   - **Clean-up:** the assistant was turned off afterwards.
 - T-524 is ready to merge into `main`.
+
+## 2026-12-16 – Chatbox UI polish, on `feature/chatbox-ui-polish`
+
+- **Before this:** `feature/m5b-polish` was merged into `main` (`b3e918a`) and deleted locally and on origin. `feature/chatbox-ui-polish` was made from `main`.
+- **Scope agreed with the owner:** the Flutter app only. No change to the backend, the tools, the consent text or the Privacy Notice.
+- **`chat_parts.dart`** (new) holds the chat's widgets; `chat_screen.dart` keeps the state and the flow (563 → 391 lines).
+  - **Starter cards:** a new chat shows the four starter questions as cards with an icon each, two per row from 480 px wide and one per row below. One tap asks; they do nothing once the day is used up.
+  - **Bubbles:** an answer sits beside a round assistant badge (a sparkle icon, hidden from screen readers) in a lighter bubble with a tail at the top corner by the badge; a question keeps the primary colour with its tail on the other side. Answers use tabular figures, so rupee amounts line up.
+  - **Copy answer:** a button under each answer copies it as the user reads it (no asterisks, bullets as "•") and shows "Answer copied". The copy stays on the device.
+  - **"Looked up" badge:** a small rounded badge with an icon, with the same text as before.
+  - **Typing dots:** three dots pulse in turn beside the badge while an answer is on its way. Screen readers hear "Looking at your records…", as before, and the dots stand still when the system asks for less motion.
+  - **Question box:** a rounded field that grows from one to four lines, with Send inside it. While an answer is on its way, Send becomes a small spinner. The label "Your question", Enter to send, the length limit and the counter from 900 characters are unchanged.
+- **Tests:** 9 new in `test/features/assistant/assistant_test.dart` ("chatbox"):
+  - Starter cards two per row on a wide window and one per row at 320 px, asking in one tap, and doing nothing once the day is used up.
+  - The badge, Copy and the "Looked up" badge on answers only.
+  - Copy putting the plain text on the clipboard.
+  - The typing dots and a busy Send while waiting, gone after; the dots standing still with reduced motion.
+  - The question box growing to four lines and no further.
+  - The existing assistant, accessibility (contrast, tap targets, labels in both themes) and large-text small-screen tests pass unchanged.
+- **Verification:** `flutter test` 271 passed (262 before); `flutter analyze` and `dart format` clean. The backend was not touched.
+- **Merge:** into `main` at the owner's request on 2026-12-16. No Windows visual check result was reported before the merge.
