@@ -7,8 +7,10 @@ import 'package:spendscope_app/core/network/api_exception.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
 import 'package:spendscope_app/features/assistant/presentation/ai_consent_text.dart';
+import 'package:spendscope_app/features/assistant/presentation/answer_text.dart';
 import 'package:spendscope_app/features/assistant/presentation/assistant_parts.dart';
 import 'package:spendscope_app/features/assistant/presentation/draft_card.dart';
+import 'package:spendscope_app/features/assistant/presentation/follow_ups.dart';
 import 'package:spendscope_app/features/profile/presentation/current_profile.dart';
 
 /// One chat with the AI assistant (T-517): its questions and answers, today's
@@ -318,6 +320,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 : () => context.go(AppRoutes.transaction(draft.transactionId!)),
           ),
       ],
+      if (pending == null &&
+          error == null &&
+          !blocked &&
+          _messages.isNotEmpty &&
+          !_messages.last.fromUser)
+        _FollowUps(questions: followUpsFor(_messages.last), onAsk: _send),
       if (pending != null) ...[
         _Bubble(text: pending, fromUser: true),
         const _Thinking(),
@@ -467,9 +475,15 @@ class _Bubble extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Plain text: an answer can repeat text from the user's
-                  // records, so it is never turned into links or formatting.
-                  Text(text, style: TextStyle(color: foreground)),
+                  // A question is shown as typed. An answer can repeat text
+                  // from the user's records, so it gets bold and bullets
+                  // only, never links (answer_text.dart).
+                  if (fromUser)
+                    Text(text, style: TextStyle(color: foreground))
+                  else
+                    Text.rich(
+                      answerSpan(text, style: TextStyle(color: foreground)),
+                    ),
                   if (sources.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
@@ -483,6 +497,40 @@ class _Bubble extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Follow-up questions under the latest answer; one tap asks it (T-524).
+class _FollowUps extends StatelessWidget {
+  const _FollowUps({required this.questions, required this.onAsk});
+
+  final List<String> questions;
+  final ValueChanged<String> onAsk;
+
+  @override
+  Widget build(BuildContext context) {
+    if (questions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: 8, end: 48),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        // Buttons rather than chips, so a long question wraps on a narrow
+        // window or with large text instead of overflowing.
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final question in questions)
+              OutlinedButton(
+                onPressed: () => onAsk(question),
+                child: Text(question),
+              ),
+          ],
         ),
       ),
     );

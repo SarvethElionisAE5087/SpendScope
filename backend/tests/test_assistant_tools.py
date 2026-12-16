@@ -8,7 +8,7 @@ contribution notes never reach the model, and that bad calls come back as errors
 import json
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -30,6 +30,7 @@ NOVEMBER = {"start_date": "2026-11-01", "end_date": "2026-11-30"}
 EVERY_TOOL: list[tuple[str, dict[str, Any]]] = [
     ("get_spending_summary", NOVEMBER),
     ("get_category_breakdown", NOVEMBER),
+    ("get_period_comparison", NOVEMBER),
     ("get_budget_status", {"month": "2026-11"}),
     ("get_goal_progress", {}),
 ]
@@ -125,6 +126,7 @@ def test_the_tools_are_offered_on_every_request(
     assert [spec.name for spec in llm_client.calls[0].tools] == [
         "get_spending_summary",
         "get_category_breakdown",
+        "get_period_comparison",
         "get_budget_status",
         "get_goal_progress",
         "propose_transaction",
@@ -165,7 +167,7 @@ def test_the_spending_summary(ravi: Household, llm_client: ScriptedLlmClient) ->
 
     assert results(llm_client) == [
         {
-            "period": {"from": "2026-11-01", "to": "2026-11-30"},
+            "period": {"from": "2026-11-01", "to": "2026-11-30", "label": "November 2026"},
             "currency": "INR",
             "income": "50000.00",
             "spending": "2000.00",
@@ -185,7 +187,7 @@ def test_the_category_breakdown_counts_sub_categories_in_their_main_one(
 
     assert results(llm_client) == [
         {
-            "period": {"from": "2026-11-01", "to": "2026-11-30"},
+            "period": {"from": "2026-11-01", "to": "2026-11-30", "label": "November 2026"},
             "currency": "INR",
             "total_spending": "2000.00",
             "categories": [
@@ -196,6 +198,130 @@ def test_the_category_breakdown_counts_sub_categories_in_their_main_one(
     ]
 
 
+def test_the_period_comparison(ravi: Household, llm_client: ScriptedLlmClient) -> None:
+    october = ravi.create("categories", name="Ravi Rent", kind="expense")
+    ravi.spend("expense", 800, "2026-10-03", category_id=october)
+    categories = ravi.request("GET", f"{API}/categories").json()["items"]
+    snacks = next(c["id"] for c in categories if c["name"] == "Ravi Snacks")
+    ravi.spend("expense", 200, "2026-10-31", category_id=snacks)  # counts in Ravi Food
+    llm_client.call_tools(("get_period_comparison", NOVEMBER))
+
+    ravi.ask("How does November compare with October?")
+
+    assert results(llm_client) == [
+        {
+            "period": {"from": "2026-11-01", "to": "2026-11-30", "label": "November 2026"},
+            "previous_period": {
+                "from": "2026-10-01",
+                "to": "2026-10-31",
+                "label": "October 2026",
+            },
+            "currency": "INR",
+            "income": {
+                "current": "50000.00",
+                "previous": "0.00",
+                "change": "50000.00",
+                "change_percent": None,  # nothing to compare with
+            },
+            "spending": {
+                "current": "2000.00",
+                "previous": "1000.00",
+                "change": "1000.00",
+                "change_percent": "100.00",
+            },
+            "categories": [
+                {
+                    "category": "Ravi Food",
+                    "current": "1500.00",
+                    "previous": "200.00",
+                    "change": "1300.00",
+                    "change_percent": "650.00",
+                },
+                {
+                    "category": "Ravi Rent",  # only in October
+                    "current": "0.00",
+                    "previous": "800.00",
+                    "change": "-800.00",
+                    "change_percent": "-100.00",
+                },
+                {
+                    "category": "Ravi Travel",
+                    "current": "500.00",
+                    "previous": "0.00",
+                    "change": "500.00",
+                    "change_percent": None,
+                },
+            ],
+        }
+    ]
+
+
+def test_a_part_of_a_month_is_compared_with_as_many_days_before(
+    ravi: Household, llm_client: ScriptedLlmClient
+) -> None:
+    llm_client.call_tools(
+        ("get_period_comparison", {"start_date": "2026-12-01", "end_date": "2026-12-13"})
+    )
+
+    ravi.ask()
+
+    (result,) = results(llm_client)
+    assert result["period"]["label"] == "1 Dec \u2013 13 Dec 2026"
+    assert result["previous_period"] == {
+        "from": "2026-11-18",
+        "to": "2026-11-30",
+        "label": "18 Nov \u2013 30 Nov 2026",
+    }
+    assert result["spending"]["previous"] == "500.00"  # the trip on 20 November
+
+
+def test_a_comparison_cannot_reach_before_2000(
+    ravi: Household, llm_client: ScriptedLlmClient
+) -> None:
+    llm_client.call_tools(
+        ("get_period_comparison", {"start_date": "2000-01-01", "end_date": "2000-01-31"})
+    )
+
+    ravi.ask()
+
+    (result,) = llm_client.calls[1].messages[-1].tool_results
+    assert result.is_error
+    assert "2000-01-01" in json.loads(result.content)["error"]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "label"),
+    [
+        (date(2026, 11, 1), date(2026, 11, 30), "November 2026"),
+        (date(2024, 2, 1), date(2024, 2, 29), "February 2024"),
+        (date(2026, 12, 1), date(2026, 12, 13), "1 Dec \u2013 13 Dec 2026"),
+        (date(2026, 12, 13), date(2026, 12, 13), "13 Dec 2026"),
+        (date(2025, 12, 15), date(2026, 1, 10), "15 Dec 2025 \u2013 10 Jan 2026"),
+        (date(2026, 10, 1), date(2026, 12, 31), "1 Oct \u2013 31 Dec 2026"),
+        (date(2026, 9, 2), date(2026, 9, 30), "2 Sep \u2013 30 Sep 2026"),
+    ],
+)
+def test_periods_are_labelled_as_people_say_them(start: date, end: date, label: str) -> None:
+    assert assistant_tools.period_label(start, end) == label
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "before"),
+    [
+        # Whole months: as many whole months before.
+        (date(2026, 11, 1), date(2026, 11, 30), (date(2026, 10, 1), date(2026, 10, 31))),
+        (date(2026, 3, 1), date(2026, 3, 31), (date(2026, 2, 1), date(2026, 2, 28))),
+        (date(2026, 10, 1), date(2026, 12, 31), (date(2026, 7, 1), date(2026, 9, 30))),
+        (date(2026, 1, 1), date(2026, 1, 31), (date(2025, 12, 1), date(2025, 12, 31))),
+        # Otherwise: as many days before.
+        (date(2026, 12, 1), date(2026, 12, 13), (date(2026, 11, 18), date(2026, 11, 30))),
+        (date(2026, 12, 13), date(2026, 12, 13), (date(2026, 12, 12), date(2026, 12, 12))),
+    ],
+)
+def test_the_previous_period(start: date, end: date, before: tuple[date, date]) -> None:
+    assert assistant_tools.previous_period(start, end) == before
+
+
 def test_the_budget_status(ravi: Household, llm_client: ScriptedLlmClient) -> None:
     llm_client.call_tools(("get_budget_status", {"month": "2026-11"}))
 
@@ -204,6 +330,7 @@ def test_the_budget_status(ravi: Household, llm_client: ScriptedLlmClient) -> No
     assert results(llm_client) == [
         {
             "month": "2026-11",
+            "month_label": "November 2026",
             "currency": "INR",
             "overall": {
                 "category": "All spending",

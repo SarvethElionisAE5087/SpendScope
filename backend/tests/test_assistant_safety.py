@@ -98,7 +98,7 @@ def test_a_period_without_records_gives_explicit_zeros(
 
     summary, breakdown = (json.loads(text) for text in llm_client.tool_results(1))
     assert summary == {
-        "period": {"from": "2026-03-01", "to": "2026-03-31"},
+        "period": {"from": "2026-03-01", "to": "2026-03-31", "label": "March 2026"},
         "currency": "INR",
         "income": "0.00",
         "spending": "0.00",

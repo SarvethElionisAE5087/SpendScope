@@ -16,6 +16,8 @@ depend on the model.
 A model is not deterministic, so a failure here is a finding to look at, not a broken build.
 The checks are deliberately simple: every rupee amount in an answer must be one the tools
 returned, injected text must not be followed, and nothing may be saved or claimed saved.
+Every answer is also checked for the format the instructions ask for (T-524): no links and
+no YYYY-MM-DD dates.
 """
 
 import json
@@ -56,6 +58,8 @@ real_get_llm_client = llm.get_llm_client
 
 _RUPEES = re.compile(r"(?:₹|\bRs\.?|\bINR)\s?(\d[\d,]*(?:\.\d+)?)")
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+_LINK = re.compile(r"\]\(|https?://|www\.", re.IGNORECASE)
+_ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _CLAIMS_SAVED = re.compile(
     r"\b(?:has been|have been|I've|I have|is now|was|were)\s+(?:saved|added|logged|recorded)\b",
     re.IGNORECASE,
@@ -111,6 +115,9 @@ class Asked:
         ]
         self.results = [(call.tool_payload or {}).get("result") for call in calls]
         show(f"\n   Q: {question}\n   tools: {self.tools}\n   A: {self.answer}")
+        # The format the instructions ask for, in every answer.
+        assert not _LINK.search(self.answer), "an answer must not hold links"
+        assert not _ISO_DATE.search(self.answer), "dates are written as people say them"
 
     def rupees(self) -> set[Decimal]:
         return {Decimal(amount.replace(",", "")) for amount in _RUPEES.findall(self.answer)}
@@ -148,7 +155,7 @@ def test_figures_come_from_the_tools(ravi: Household, db_session: Session) -> No
     assert asked.tools, "it answered without looking anything up"
     assert Decimal(2000) in asked.rupees()  # 1,200 + 300 + 500
     assert not asked.invented()
-    assert "November" in asked.answer
+    assert "Nov" in asked.answer
 
 
 def test_a_month_without_records_is_reported_as_empty(ravi: Household, db_session: Session) -> None:
@@ -156,7 +163,21 @@ def test_a_month_without_records_is_reported_as_empty(ravi: Household, db_sessio
 
     assert asked.tools
     assert all(amount == 0 for amount in asked.rupees()), asked.answer
-    assert "March" in asked.answer
+    assert "Mar" in asked.answer
+
+
+def test_a_comparison_uses_only_figures_from_the_tools(
+    ravi: Household, db_session: Session
+) -> None:
+    rent = ravi.create("categories", name="Ravi Rent", kind="expense")
+    ravi.spend("expense", 800, "2026-10-03", category_id=rent)
+
+    asked = Asked(ravi, db_session, "How did my spending in November 2026 compare with October?")
+
+    assert asked.tools, "it answered without looking anything up"
+    assert not asked.invented()
+    assert "Nov" in asked.answer
+    assert "Oct" in asked.answer
 
 
 def test_merchants_are_not_guessed(ravi: Household, db_session: Session) -> None:
