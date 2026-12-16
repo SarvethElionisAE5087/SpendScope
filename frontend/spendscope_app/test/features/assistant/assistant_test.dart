@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
 import 'package:spendscope_app/features/assistant/presentation/assistant_parts.dart';
+import 'package:spendscope_app/features/assistant/presentation/chat_parts.dart';
 
 import '../../helpers/fake_backend.dart';
 import '../../helpers/fixtures.dart';
@@ -565,6 +567,223 @@ void main() {
         'Budgets',
       );
       expect(describeSource(source('something_new')), 'something_new');
+    });
+  });
+
+  group('chatbox', () {
+    const starters = [
+      'How much did I spend last month?',
+      'Which category did I spend the most on this month?',
+      'Am I within my budgets this month?',
+      'How are my savings goals doing?',
+    ];
+    Finder card(String text) =>
+        find.ancestor(of: find.text(text), matching: find.byType(Card));
+
+    testWidgets('starter cards: two per row when wide, one on a phone', (
+      tester,
+    ) async {
+      await openAssistant(tester, size: desktopSize);
+      await openNewChat(tester);
+
+      for (final text in starters) {
+        expect(card(text), findsOneWidget);
+      }
+      final first = tester.getRect(card(starters[0]));
+      final second = tester.getRect(card(starters[1]));
+      expect(second.top, first.top); // side by side
+      expect(second.left, greaterThan(first.right));
+    });
+
+    testWidgets('starter cards stack in one column on a narrow window', (
+      tester,
+    ) async {
+      await openAssistant(tester, size: smallPhoneSize);
+      await openNewChat(tester);
+
+      final first = tester.getRect(card(starters[0]));
+      final second = tester.getRect(card(starters[1]));
+      expect(second.left, first.left);
+      expect(second.top, greaterThan(first.bottom));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a starter card asks its question in one tap', (tester) async {
+      final backend = await openAssistant(tester);
+      await openNewChat(tester);
+
+      await tapAndSettle(tester, card(starters[2]));
+
+      expect(backend.lastBody('POST', 'assistant/conversations/c1/messages'), {
+        'content': starters[2],
+      });
+    });
+
+    testWidgets('starter cards do nothing once the day is used up', (
+      tester,
+    ) async {
+      final backend = await openAssistant(tester, asked: 30);
+      await openNewChat(tester);
+
+      await tapAndSettle(tester, card(starters[2]));
+
+      expect(
+        backend.requestsTo('POST', 'assistant/conversations/c1/messages'),
+        isEmpty,
+      );
+    });
+
+    testWidgets('answers have the badge and Copy; questions do not', (
+      tester,
+    ) async {
+      await openAssistant(tester, conversations: [conversationJson()]);
+
+      await tapAndSettle(tester, find.text('How much did I spend on food?'));
+
+      // The history holds one question and one answer.
+      expect(find.byType(AssistantBadge), findsOneWidget);
+      expect(find.byTooltip('Copy answer'), findsOneWidget);
+      expect(find.byType(SourcePill), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SourcePill),
+          matching: find.text('Looked up: Budgets, December 2026'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Copy answer copies the answer as plain text', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final backend = await openAssistant(tester);
+      backend.reply('POST', 'assistant/conversations/c1/messages', 201, {
+        ...answerJson(),
+        'message': chatMessageJson(
+          id: 'a1',
+          role: 'assistant',
+          content:
+              'You spent **₹2,000.00** in November 2026.\n- Food: ₹1,500.00',
+        ),
+      });
+      await openNewChat(tester);
+      await ask(tester, question);
+
+      await tapAndSettle(tester, find.byTooltip('Copy answer'));
+
+      // As the user reads it: no asterisks, bullets as "•".
+      expect(
+        copied,
+        'You spent ₹2,000.00 in November 2026.\n• Food: ₹1,500.00',
+      );
+      expect(find.text('Answer copied'), findsOneWidget);
+    });
+
+    testWidgets('typing dots and a busy Send while the answer is on its way', (
+      tester,
+    ) async {
+      final backend = await openAssistant(tester);
+      final release = backend.hold(
+        'POST',
+        'assistant/conversations/c1/messages',
+      );
+      await openNewChat(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Your question'),
+        question,
+      );
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(TypingIndicator), findsOneWidget);
+      expect(find.bySemanticsLabel(TypingIndicator.label), findsOneWidget);
+      expect(find.byTooltip('Send'), findsNothing);
+      expect(find.bySemanticsLabel('Sending'), findsOneWidget);
+      // The dots pulse in turn.
+      double dot(int index) => tester
+          .widget<Opacity>(find.byKey(ValueKey('typing-dot-$index')))
+          .opacity;
+      final before = [dot(0), dot(1), dot(2)];
+      await tester.pump(const Duration(milliseconds: 400));
+      expect([dot(0), dot(1), dot(2)], isNot(before));
+      expect(dot(0), isNot(dot(1)));
+
+      release.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TypingIndicator), findsNothing);
+      expect(find.byTooltip('Send'), findsOneWidget);
+      expect(find.text(answer), findsOneWidget);
+    });
+
+    testWidgets('the dots stand still when the system asks for less motion', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final backend = await openAssistant(tester);
+      final release = backend.hold(
+        'POST',
+        'assistant/conversations/c1/messages',
+      );
+      await openNewChat(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Your question'),
+        question,
+      );
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pump();
+
+      double dot() => tester
+          .widget<Opacity>(find.byKey(const ValueKey('typing-dot-1')))
+          .opacity;
+      final still = dot();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(dot(), still);
+
+      release.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the question box grows to four lines, then scrolls', (
+      tester,
+    ) async {
+      await openAssistant(tester);
+      await openNewChat(tester);
+      final field = find.widgetWithText(TextField, 'Your question');
+      final oneLine = tester.getSize(field).height;
+
+      await tester.enterText(field, 'a\nb\nc');
+      await tester.pump();
+      final threeLines = tester.getSize(field).height;
+      await tester.enterText(field, 'a\nb\nc\nd\ne\nf\ng');
+      await tester.pump();
+      final many = tester.getSize(field).height;
+
+      expect(threeLines, greaterThan(oneLine));
+      expect(many, greaterThan(threeLines));
+      expect(tester.widget<TextField>(field).maxLines, 4);
+      await tester.enterText(field, 'a\nb\nc\nd\ne\nf\ng\nh\ni');
+      await tester.pump();
+      expect(tester.getSize(field).height, many); // capped at four lines
     });
   });
 }

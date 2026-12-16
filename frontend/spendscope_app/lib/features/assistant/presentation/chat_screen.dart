@@ -7,8 +7,8 @@ import 'package:spendscope_app/core/network/api_exception.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
 import 'package:spendscope_app/features/assistant/presentation/ai_consent_text.dart';
-import 'package:spendscope_app/features/assistant/presentation/answer_text.dart';
 import 'package:spendscope_app/features/assistant/presentation/assistant_parts.dart';
+import 'package:spendscope_app/features/assistant/presentation/chat_parts.dart';
 import 'package:spendscope_app/features/assistant/presentation/draft_card.dart';
 import 'package:spendscope_app/features/assistant/presentation/follow_ups.dart';
 import 'package:spendscope_app/features/profile/presentation/current_profile.dart';
@@ -30,11 +30,20 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
-  static const List<String> _suggestions = [
-    'How much did I spend last month?',
-    'Which category did I spend the most on this month?',
-    'Am I within my budgets this month?',
-    'How are my savings goals doing?',
+  static const List<StarterQuestion> _suggestions = [
+    (
+      icon: Icons.calendar_month_outlined,
+      text: 'How much did I spend last month?',
+    ),
+    (
+      icon: Icons.pie_chart_outline,
+      text: 'Which category did I spend the most on this month?',
+    ),
+    (
+      icon: Icons.account_balance_wallet_outlined,
+      text: 'Am I within my budgets this month?',
+    ),
+    (icon: Icons.savings_outlined, text: 'How are my savings goals doing?'),
   ];
 
   final TextEditingController _input = TextEditingController();
@@ -243,7 +252,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       maxHeight: constraints.maxHeight / 2,
                     ),
                     child: SingleChildScrollView(
-                      child: _composer(usage, blocked),
+                      child: ChatComposer(
+                        controller: _input,
+                        enabled: !blocked && _loadError == null && !_loading,
+                        busy: _pending != null,
+                        maxLength: ChatScreen.maxQuestionLength,
+                        onSend: _send,
+                        usage: usage,
+                      ),
                     ),
                   ),
                 ],
@@ -305,10 +321,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final locale = ref.watch(currentProfileProvider).value?.locale ?? 'en-IN';
     final items = <Widget>[
       for (final message in _messages) ...[
-        _Bubble(
+        ChatBubble(
           text: message.content,
           fromUser: message.fromUser,
           sources: message.sources,
+          onCopy: message.fromUser
+              ? null
+              : () => copyAnswer(context, message.content),
         ),
         for (final draft in message.drafts)
           DraftCard(
@@ -325,10 +344,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           !blocked &&
           _messages.isNotEmpty &&
           !_messages.last.fromUser)
-        _FollowUps(questions: followUpsFor(_messages.last), onAsk: _send),
+        FollowUpButtons(questions: followUpsFor(_messages.last), onAsk: _send),
       if (pending != null) ...[
-        _Bubble(text: pending, fromUser: true),
-        const _Thinking(),
+        ChatBubble(text: pending, fromUser: true),
+        const TypingIndicator(),
       ],
       ?error,
     ];
@@ -364,200 +383,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 8),
-        for (final suggestion in _suggestions)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.lightbulb_outline),
-            title: Text(suggestion),
-            enabled: !blocked,
-            onTap: () => _send(suggestion),
-          ),
+        const SizedBox(height: 16),
+        StarterCards(questions: _suggestions, enabled: !blocked, onAsk: _send),
       ],
-    );
-  }
-
-  Widget _composer(AssistantUsage? usage, bool blocked) {
-    final canAsk = !blocked && _loadError == null && !_loading;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (usage != null) ...[
-            QuotaIndicator(usage: usage),
-            const SizedBox(height: 8),
-          ],
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  enabled: canAsk,
-                  minLines: 1,
-                  maxLines: 4,
-                  maxLength: ChatScreen.maxQuestionLength,
-                  // Enter sends, on Windows too; long questions still wrap.
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _send(),
-                  buildCounter:
-                      (
-                        context, {
-                        required currentLength,
-                        required isFocused,
-                        required maxLength,
-                      }) => currentLength > 900
-                      ? Text('$currentLength / $maxLength')
-                      : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Your question',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: 'Send',
-                onPressed: canAsk && _pending == null ? _send : null,
-                icon: const Icon(Icons.send),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A question (on the right) or an answer (on the left), with what an answer
-/// looked up.
-class _Bubble extends StatelessWidget {
-  const _Bubble({
-    required this.text,
-    required this.fromUser,
-    this.sources = const [],
-  });
-
-  final String text;
-  final bool fromUser;
-  final List<AnswerSource> sources;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final foreground = fromUser ? scheme.onPrimaryContainer : scheme.onSurface;
-    return Padding(
-      padding: EdgeInsetsDirectional.only(
-        top: 8,
-        start: fromUser ? 48 : 0,
-        end: fromUser ? 0 : 48,
-      ),
-      child: Align(
-        alignment: fromUser
-            ? AlignmentDirectional.centerEnd
-            : AlignmentDirectional.centerStart,
-        child: Semantics(
-          container: true,
-          label: fromUser ? 'You asked' : 'The assistant answered',
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: fromUser
-                  ? scheme.primaryContainer
-                  : scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // A question is shown as typed. An answer can repeat text
-                  // from the user's records, so it gets bold and bullets
-                  // only, never links (answer_text.dart).
-                  if (fromUser)
-                    Text(text, style: TextStyle(color: foreground))
-                  else
-                    Text.rich(
-                      answerSpan(text, style: TextStyle(color: foreground)),
-                    ),
-                  if (sources.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'Looked up: ${sources.map(describeSource).join('; ')}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Follow-up questions under the latest answer; one tap asks it (T-524).
-class _FollowUps extends StatelessWidget {
-  const _FollowUps({required this.questions, required this.onAsk});
-
-  final List<String> questions;
-  final ValueChanged<String> onAsk;
-
-  @override
-  Widget build(BuildContext context) {
-    if (questions.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(top: 8, end: 48),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        // Buttons rather than chips, so a long question wraps on a narrow
-        // window or with large text instead of overflowing.
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final question in questions)
-              OutlinedButton(
-                onPressed: () => onAsk(question),
-                child: Text(question),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Shown while the assistant works on an answer.
-class _Thinking extends StatelessWidget {
-  const _Thinking();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Semantics(
-        liveRegion: true,
-        child: const Row(
-          children: [
-            SizedBox.square(
-              dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: 12),
-            Expanded(child: Text('Looking at your records…')),
-          ],
-        ),
-      ),
     );
   }
 }
