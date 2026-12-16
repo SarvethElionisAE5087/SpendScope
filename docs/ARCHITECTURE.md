@@ -264,6 +264,7 @@ API assistant_service:
      app/services/assistant_tools.py):
        get_spending_summary(start_date, end_date)    income, spending, net, savings rate
        get_category_breakdown(start_date, end_date)  spending per main category
+       get_period_comparison(start_date, end_date)   the same with the period before (T-524)
        get_budget_status(month)                      this month or earlier
        get_goal_progress()
      A period is at most 366 days. No tool lists single transactions (list_transactions
@@ -277,7 +278,7 @@ API assistant_service:
      Streaming via Server-Sent Events can be added later.
 ```
 
-In the app (M5B step 3, `features/assistant/`): More → AI assistant shows an introduction until the user turns the assistant on in its consent screen, then the chats and today's questions left. A chat sends one question at a time and shows the answer with what it looked up, and the cards of any transactions it drafted (step 4). The answer is shown as plain text, never as links or formatting, because it can repeat text from the user's records.
+In the app (M5B step 3, `features/assistant/`): More → AI assistant shows an introduction until the user turns the assistant on in its consent screen, then the chats and today's questions left. A chat sends one question at a time and shows the answer with what it looked up, and the cards of any transactions it drafted (step 4). The answer shows `**bold**` and "- " bullets only, never links (`answer_text.dart`, T-524), because it can repeat text from the user's records. Under the latest answer, two or three follow-up questions are picked in the app from what the answer looked up (`follow_ups.dart`); they are fixed texts, never the model's words, and one tap asks them.
 
 Guardrails:
 

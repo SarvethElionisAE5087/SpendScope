@@ -964,3 +964,35 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - **D. Resizing:** a navigation rail when wide and a bottom bar under 600 px, with no overflow and the question box always visible.
   - **E. Turning the assistant off** deleted the chats at once.
 - This closes the Windows check left open since step 4. M5B is ready to merge into `main`.
+
+## 2026-12-13 – Assistant polish (T-524), on `feature/m5b-polish`
+
+- **Before this:** M5B was merged into `main` (`b1e1206`) after the owner's Windows check (`2d97bc4`), and `feature/m5b-polish` was made from `main`.
+- **Scope agreed with the owner:** a period comparison tool, a warmer tone with bold-only answers, and follow-up questions. A `top_merchants` tool was dropped:
+  - The consent text and Privacy Notice `2026-12-13` promise that merchants and payees are never sent, and SECURITY.md §10.4 forbids it.
+  - Payees are often private people.
+- **Instructions:**
+  - Warm and natural, with the answer in the first sentence.
+  - Dates copied from the tools' labels, never YYYY-MM-DD.
+  - **Bold** only for the key figures; no links, headings or tables; "- " for short lists.
+  - At most one proactive observation from tool figures, with at most one more look-up, never advice.
+  - Every rule the T-518 set relies on is unchanged.
+- **Date labels:** every period and month in a tool result carries a `label` as people say it: "November 2026", "13 Dec 2026", "1 Dec – 13 Dec 2026", or "15 Dec 2025 – 10 Jan 2026" across a new year.
+- **`get_period_comparison(start_date, end_date)`:**
+  - Compares a period with the one just before it: the previous whole months for whole months (November with October; Oct–Dec with Jul–Sep), otherwise as many days just before.
+  - Gives income and spending, and each category's spending, in both periods, with the change and the change in percent (null when the earlier amount was 0).
+  - Aggregates only, user-scoped, no IDs. It refuses a previous period before 2000. It is covered by the existing isolation, notes-and-merchants and result-field tests through `EVERY_TOOL`.
+  - The consent text already lists "totals ... and spending by category", so neither it nor the Privacy Notice changes.
+- **App:**
+  - `answer_text.dart`: answers show `**bold**` and "- "/"* " bullets; everything else stays as typed, and no span is ever tappable, so links cannot exist. Questions stay plain.
+  - `follow_ups.dart`: two or three fixed follow-up questions under the latest answer only, chosen from what it looked up, with the period or month filled in. None after a draft, while an answer is pending, after an error or once the day is used up; one tap asks it.
+  - They are wrapping outlined buttons rather than chips, so a long question wraps on a narrow window.
+  - The "Looked up" line names the comparison.
+- **Tests:**
+  - Backend (16): the comparison's result with sub-categories rolled up and a category in only one period; a part of a month; the limit before 2000; seven date labels; six previous periods.
+  - App (15): the answer formatter (bold, unclosed `**`, bullets, links stay plain and untappable), the follow-up choices, three chat tests (follow-ups under the latest answer only and asked in one tap, none once the day is used up, bold without asterisks), and the comparison's source name.
+- **Live check** (free tier, test database, invented data, US$0): **11 of 11 passed**, including a new comparison question. Every answer is now also checked for no links and no YYYY-MM-DD dates.
+  - The comparison answer gave the change from the tool (₹1,200.00, 150.00% on October's ₹800.00), and bold was used for key figures.
+  - One observation: for "Spent 450 on Ravi Food…" the model first passed "Groceries", the example in the tool's description, then corrected itself with the names the server sent back.
+- **Verification:** `pytest` 1012 passed and 11 skipped (the live set; 996 before); `ruff` and `mypy --strict` clean. `flutter test` 262 passed (247 before); `flutter analyze` and `dart format` clean.
+- **Next:** the owner reviews the chips and bold answers on a device, then `feature/m5b-polish` is merged into `main`.
