@@ -132,6 +132,7 @@ String describeSource(AnswerSource source) {
   return switch (source.tool) {
     'get_spending_summary' => 'Income and spending${period()}',
     'get_category_breakdown' => 'Spending by category${period()}',
+    'get_period_comparison' => 'Comparison with the period before${period()}',
     'get_budget_status' => 'Budgets${month()}',
     'get_goal_progress' => 'Savings goals',
     _ => source.tool,

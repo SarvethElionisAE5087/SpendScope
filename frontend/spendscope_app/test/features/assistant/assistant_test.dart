@@ -308,6 +308,72 @@ void main() {
       });
     });
 
+    testWidgets('follow-up questions sit under the latest answer only', (
+      tester,
+    ) async {
+      final backend = await openAssistant(
+        tester,
+        conversations: [conversationJson()],
+      );
+      await tapAndSettle(tester, find.text('How much did I spend on food?'));
+
+      // The opened chat ends with an answer about December's budgets.
+      const december = 'How does December 2026 compare with November 2026?';
+      Finder followUp(String text) => find.widgetWithText(OutlinedButton, text);
+      expect(followUp(december), findsOneWidget);
+
+      await tapAndSettle(tester, followUp(december));
+
+      expect(backend.lastBody('POST', 'assistant/conversations/c1/messages'), {
+        'content': december,
+      });
+      // Now under the new answer, about November's categories, and only there.
+      expect(followUp(december), findsNothing);
+      expect(
+        followUp('How does November 2026 compare with October 2026?'),
+        findsOneWidget,
+      );
+      expect(followUp('Am I within my budgets this month?'), findsOneWidget);
+    });
+
+    testWidgets('no follow-up questions once the day is used up', (
+      tester,
+    ) async {
+      await openAssistant(
+        tester,
+        asked: 30,
+        conversations: [conversationJson()],
+      );
+
+      await tapAndSettle(tester, find.text('How much did I spend on food?'));
+
+      expect(find.byType(OutlinedButton), findsNothing);
+    });
+
+    testWidgets('an answer shows bold and bullets, never the asterisks', (
+      tester,
+    ) async {
+      final backend = await openAssistant(tester);
+      backend.reply('POST', 'assistant/conversations/c1/messages', 201, {
+        ...answerJson(),
+        'message': chatMessageJson(
+          id: 'a1',
+          role: 'assistant',
+          content:
+              'You spent **₹2,000.00** in November 2026.\n- Food: ₹1,500.00',
+        ),
+      });
+
+      await openNewChat(tester);
+      await ask(tester, question);
+
+      expect(
+        find.text('You spent ₹2,000.00 in November 2026.\n• Food: ₹1,500.00'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('**'), findsNothing);
+    });
+
     testWidgets('a used-up day blocks the question box', (tester) async {
       await openAssistant(tester, asked: 30);
 
@@ -481,6 +547,10 @@ void main() {
         'Budgets, November 2026',
       );
       expect(describeSource(source('get_goal_progress')), 'Savings goals');
+      expect(
+        describeSource(source('get_period_comparison', period)),
+        'Comparison with the period before, 1 Nov 2026 – 30 Nov 2026',
+      );
     });
 
     test('leaves out arguments it cannot read', () {
