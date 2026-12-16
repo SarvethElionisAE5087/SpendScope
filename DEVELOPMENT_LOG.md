@@ -996,3 +996,13 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - One observation: for "Spent 450 on Ravi Food…" the model first passed "Groceries", the example in the tool's description, then corrected itself with the names the server sent back.
 - **Verification:** `pytest` 1012 passed and 11 skipped (the live set; 996 before); `ruff` and `mypy --strict` clean. `flutter test` 262 passed (247 before); `flutter analyze` and `dart format` clean.
 - **Next:** the owner reviews the chips and bold answers on a device, then `feature/m5b-polish` is merged into `main`.
+
+## 2026-12-16 – Assistant polish (T-524): Windows check (owner)
+
+- The owner checked the Windows debug build of `feature/m5b-polish` against the local backend (Gemini free tier) with the test account `e2e-m1@example.test`. All eight items passed:
+  - **Formatting:** key figures are bold with no asterisks showing, category lines are "•" bullets, and dates read as people say them ("1 Dec – 16 Dec 2026").
+  - **Comparison:** the "How does … compare with …?" follow-up ran `get_period_comparison`, the source line read "Comparison with the period before, …", and the follow-up buttons moved to the newest answer only.
+  - **Narrow window:** below 600 px the follow-up buttons wrap, with no overflow.
+  - **Draft:** "Spent 450 on groceries at Fresh Mart" gave a draft card with no follow-up buttons under it.
+  - **Clean-up:** the assistant was turned off afterwards.
+- T-524 is ready to merge into `main`.
