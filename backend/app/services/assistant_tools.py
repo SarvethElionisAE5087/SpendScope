@@ -1,5 +1,6 @@
-"""The AI assistant's tools (docs/SECURITY.md §10, D-28): four read-only tools (M5B step 2,
-T-515) and one that drafts a transaction (step 4, T-522, F-47).
+"""The AI assistant's tools (docs/SECURITY.md §10, D-28): five read-only tools (four from M5B
+step 2, T-515, and a comparison of two periods, T-524) and one that drafts a transaction
+(step 4, T-522, F-47).
 
 - Bound to the signed-in user by the server: `ToolBox(db, user)`. No tool takes a user ID,
   or any ID at all, so the model has no way to ask for another user's data.
@@ -12,14 +13,17 @@ T-515) and one that drafts a transaction (step 4, T-522, F-47).
 - Arguments are validated and capped: a period is at most 366 days, from 2000 on, and a
   budget month is at most the current one. A bad call goes back to the model as an error
   it can correct; it never raises.
+- Every period and month comes with a `label` written the way people say it, such as
+  "November 2026", or two days with an en dash between them, so the model copies dates
+  instead of working them out.
 """
 
 import json
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
-from decimal import Decimal
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -45,6 +49,21 @@ DRAFT_TOOL = "propose_transaction"
 # Shown between a main category and its sub-category, as in the app.
 _ARROW = "\u203a"  # the single right-pointing angle quotation mark
 CATEGORY_SEPARATOR = f" {_ARROW} "
+_EN_DASH = "\u2013"  # between the two days of a period
+MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 
 
 class _Arguments(BaseModel):
@@ -111,8 +130,59 @@ def _money(value: Decimal) -> str:
     return f"{value:.2f}"
 
 
+def _day(value: date, *, with_year: bool) -> str:
+    text = f"{value.day} {MONTH_NAMES[value.month - 1][:3]}"
+    return f"{text} {value.year}" if with_year else text
+
+
+def _month_end(day: date) -> date:
+    return analytics_service.add_months(day.replace(day=1), 1) - timedelta(days=1)
+
+
+def period_label(start: date, end: date) -> str:
+    """A period as people say it: "November 2026" for a whole month, "13 Dec 2026" for one
+    day, otherwise the two days with an en dash between them: "1 Dec ... 13 Dec 2026", or
+    "15 Dec 2025 ... 10 Jan 2026" across a new year."""
+    if start.day == 1 and end == _month_end(start):
+        return f"{MONTH_NAMES[start.month - 1]} {start.year}"
+    if start == end:
+        return _day(start, with_year=True)
+    first = _day(start, with_year=start.year != end.year)
+    return f"{first} {_EN_DASH} {_day(end, with_year=True)}"
+
+
+def _period_of(start: date, end: date) -> dict[str, str]:
+    return {"from": start.isoformat(), "to": end.isoformat(), "label": period_label(start, end)}
+
+
 def _period(arguments: PeriodArguments) -> dict[str, str]:
-    return {"from": arguments.start_date.isoformat(), "to": arguments.end_date.isoformat()}
+    return _period_of(arguments.start_date, arguments.end_date)
+
+
+def previous_period(start: date, end: date) -> tuple[date, date]:
+    """The period just before: as many whole months for whole months (November 2026 gives
+    October 2026), otherwise as many days."""
+    day_after = end + timedelta(days=1)
+    if start.day == 1 and day_after.day == 1:
+        months = (day_after.year - start.year) * 12 + day_after.month - start.month
+        return analytics_service.add_months(start, -months), start - timedelta(days=1)
+    days = (end - start).days + 1
+    return start - timedelta(days=days), start - timedelta(days=1)
+
+
+def _change(current: Decimal, previous: Decimal) -> dict[str, Any]:
+    change = current - previous
+    percent = (
+        None
+        if previous == 0
+        else str((change * 100 / previous).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    )
+    return {
+        "current": _money(current),
+        "previous": _money(previous),
+        "change": _money(change),
+        "change_percent": percent,
+    }
 
 
 def _spending_summary(db: Session, user: User, arguments: PeriodArguments) -> dict[str, Any]:
@@ -143,6 +213,41 @@ def _category_breakdown(db: Session, user: User, arguments: PeriodArguments) -> 
     }
 
 
+def _period_comparison(db: Session, user: User, arguments: PeriodArguments) -> dict[str, Any]:
+    start, end = arguments.start_date, arguments.end_date
+    before_start, before_end = previous_period(start, end)
+    if before_start < FIRST_DATE:
+        raise ToolRefusedError(
+            "The period before this one would start before 2000-01-01; compare a later period."
+        )
+    now = analytics_service.period_totals(db, user, start, end)
+    before = analytics_service.period_totals(db, user, before_start, before_end)
+    now_spending = analytics_service.spending_by_category(db, user, start, end)
+    before_spending = analytics_service.spending_by_category(db, user, before_start, before_end)
+    current = {item.category_id: item.amount for item in now_spending.items}
+    previous = {item.category_id: item.amount for item in before_spending.items}
+    names: dict[uuid.UUID | None, str] = {}
+    for item in (*now_spending.items, *before_spending.items):
+        names.setdefault(item.category_id, item.name)
+    zero = Decimal(0)
+    # The largest amounts first, in either period.
+    order = sorted(
+        names,
+        key=lambda key: (-max(current.get(key, zero), previous.get(key, zero)), names[key].lower()),
+    )
+    return {
+        "period": _period_of(start, end),
+        "previous_period": _period_of(before_start, before_end),
+        "currency": now.currency,
+        "income": _change(now.income_total, before.income_total),
+        "spending": _change(now.expense_total, before.expense_total),
+        "categories": [
+            {"category": names[key], **_change(current.get(key, zero), previous.get(key, zero))}
+            for key in order[:MAX_CATEGORIES]
+        ],
+    }
+
+
 def _budget(budget: BudgetRead) -> dict[str, Any]:
     return {
         "category": budget.category.name if budget.category else "All spending",
@@ -163,6 +268,7 @@ def _budget_status(db: Session, user: User, arguments: MonthArguments) -> dict[s
     view = budget_service.list_month(db, user.id, month)
     return {
         "month": view.month,
+        "month_label": f"{MONTH_NAMES[month.month - 1]} {month.year}",
         "currency": user_service.get_profile(db, user).base_currency,
         "overall": _budget(view.overall) if view.overall else None,
         "budgets": [_budget(item) for item in view.items],
@@ -313,6 +419,16 @@ TOOLS: dict[str, _Tool] = {
             "category's share of the total. Sub-categories count in their main category.",
             PeriodArguments,
             _category_breakdown,
+        ),
+        _tool(
+            "get_period_comparison",
+            "Compare a period of up to 366 days with the period just before it: the previous "
+            "whole months for whole months (November 2026 with October 2026), otherwise as many "
+            "days just before. Income and spending in both, and each category's spending in "
+            "both, with the change and the change in percent (null when the earlier amount was "
+            '0). Use it for questions such as "how does this month compare with last month?".',
+            PeriodArguments,
+            _period_comparison,
         ),
         _tool(
             "get_budget_status",
