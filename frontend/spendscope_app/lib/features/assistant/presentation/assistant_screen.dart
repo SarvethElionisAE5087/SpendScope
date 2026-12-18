@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/core/formatting/dates.dart';
 import 'package:spendscope_app/core/network/api_exception.dart';
+import 'package:spendscope_app/core/widgets/empty_state.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
 import 'package:spendscope_app/features/assistant/presentation/assistant_parts.dart';
@@ -153,13 +154,12 @@ class _Chats extends ConsumerWidget {
             child: QuotaIndicator(usage: usage),
           ),
         switch (conversations) {
-          AsyncData(:final value) when value.isEmpty => const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'No chats yet. Start one to ask about your spending, budgets '
-              'and savings goals.',
-              textAlign: TextAlign.center,
-            ),
+          AsyncData(:final value) when value.isEmpty => const EmptyState(
+            icon: Icons.forum_outlined,
+            title: 'Ask your first question',
+            message:
+                'No chats yet. Start one to ask about your spending, budgets '
+                'and savings goals.',
           ),
           AsyncData(:final value) => Column(
             children: [

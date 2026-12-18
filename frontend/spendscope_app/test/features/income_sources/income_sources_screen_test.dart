@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:spendscope_app/core/widgets/empty_state.dart';
+
 import '../../helpers/fake_backend.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/pump_app.dart';
@@ -59,6 +61,10 @@ void main() {
     await openIncome(tester, sources: []);
 
     expect(find.textContaining('No income sources yet'), findsOneWidget);
+    expect(
+      find.widgetWithText(EmptyState, 'Where your money comes from'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('adds a source; amounts are sent as decimal strings', (

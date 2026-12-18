@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:spendscope_app/core/layout/app_layout.dart';
 import 'package:spendscope_app/core/money/money.dart';
 import 'package:spendscope_app/core/network/api_exception.dart';
+import 'package:spendscope_app/core/widgets/empty_state.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/features/auth/presentation/widgets/account_menu_button.dart';
 import 'package:spendscope_app/features/income_sources/data/income_sources_api.dart';
@@ -150,13 +151,12 @@ class IncomeSourcesScreen extends ConsumerWidget {
             maxWidth: AppLayout.singleColumnMaxWidth + 160,
           ),
           child: switch (sources) {
-            AsyncData(:final value) when value.isEmpty => const Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                'No income sources yet. Add your salary or other income to '
-                'see where your money comes from.',
-                textAlign: TextAlign.center,
-              ),
+            AsyncData(:final value) when value.isEmpty => const EmptyState(
+              icon: Icons.work_outline,
+              title: 'Where your money comes from',
+              message:
+                  'No income sources yet. Add your salary or other income to '
+                  'see where your money comes from.',
             ),
             AsyncData(:final value) => ListView(
               padding: const EdgeInsets.only(bottom: 88),
