@@ -1169,4 +1169,29 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - The app checks pass: format and analyze clean, `flutter test` 313 passed.
   - Two tests name Windows paths, and both also work on Linux: the OCR test has a Linux font fallback, and the storage test only checks that such keys are refused.
 - **Not confirmed here:** the first run on GitHub. `gh` is not installed on this PC, and the repository is private (the public API answers 404), so its result needs the Actions page, or `gh` installed and signed in.
+  - Confirmed later the same day: the first run passed (see the next entry).
 - Also updated: README (CI paragraph) and FEATURE_BACKLOG (T-008 built).
+
+## 2026-12-18 – First CI run, and the README as a portfolio page (on `docs/readme-portfolio`)
+
+- **GitHub CLI:**
+  - `gh` 2.108.0 was installed with winget (installer hash verified), and the owner signed in.
+  - Shells started before the install do not have it on PATH; it is at `C:\Program Files\GitHub CLI\gh.exe`.
+- **First CI run passed:** run `50247023944`, for `89745a5` on `main`, started by the push at 07:18 UTC. Every step of both jobs passed, and GitHub attached no annotations.
+  - **Backend** (about 3 minutes):
+    - 1008 passed and 15 skipped: the 11 live AI checks, which need `RUN_LIVE_AI=1`, and 4 Tesseract tests, because the Linux runner has no Tesseract.
+    - Locally, with Tesseract installed, it is 1012 passed and 11 skipped.
+  - **App** (about 5 minutes): 313 passed.
+  - **One warning to keep in mind:** a `DeprecationWarning` from inside FastAPI (`fastapi/telemetry/_api.py`) about `opentelemetry._logs`, deprecated since OpenTelemetry 1.46.0.
+    - CI installs the newest versions of transitive packages, which `requirements*.txt` does not pin, so its environment can drift from the local `.venv` (CI also had Python 3.12.16, local 3.12.10).
+    - Pinning the transitive packages (for example with a constraints file) would fix that if a drift ever breaks a run.
+- **README rewritten** as the project's front page:
+  - The CI status badge, a one-line pitch, highlights, the tech stack, the status, the structure, setup steps, the checks, and the documentation links.
+  - It states only what the repository shows:
+    - Offline storage (SQLite) and the Azure deployment are marked as planned.
+    - The Privacy Notice's legal review is still pending.
+    - Gemini's free tier is for development only.
+    - Tesseract tests skip on the Linux runner, and the repository is private.
+    - There is no licence file.
+  - The earlier "offline-first" wording was not used, because the app needs the SpendScope server today.
+
