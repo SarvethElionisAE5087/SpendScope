@@ -134,8 +134,9 @@ Implementation notes from M0:
   - No font or animation packages: `google_fonts` would fetch fonts from Google while the app runs, and Flutter's own animations cover what the app needs.
 - **Layout on wide windows (app UI revamp, phase 2):**
   - A screen's content is capped at 1,100 px (`AppLayout.contentMaxWidth`). From 800 px of content (`twoColumnMinWidth`), Home places its cards in two columns (`TwoColumns`), and Budgets and Goals place theirs two per row (`CardGrid`).
-  - Transactions stays one column of at most 800 px (`listMaxWidth`), because a list of rows reads best that way.
+  - Transactions stays one column of at most 800 px (`listMaxWidth`), because a list of rows reads best that way. Its filters are a rounded search field and one row of pill chips: the type (All, Expenses, Income), the dates and the category, each filled green while it filters the list.
   - Below 800 px, everything stacks in one column.
+  - Every list's empty state uses `EmptyState`: Transactions, Budgets, Goals and goal history, Income sources and the assistant's chats.
   - Shared widgets: `SectionCard` (a titled card with an icon badge), and `StatCard` with `TrendBadge` (a change in words and colour, such as "▲ 6% vs Nov", green when good and red when not; a `compact` card above lists).
   - Budgets use green, then amber near the limit, then red over it (`StatusProgress`), always with words.
 - **Home** (phase 2):

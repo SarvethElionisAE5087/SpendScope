@@ -1127,3 +1127,27 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - The Transactions day cards.
   - The Budgets and Goals bars.
   - Dark mode.
+
+## 2026-12-18 – App UI revamp, finish (on `feature/ui-revamp-finish`)
+
+- **Before this:** `feature/app-ui-revamp` was merged into `main` (`134dfa9`) and deleted locally and on origin. `feature/ui-revamp-finish` was made from `main`.
+- **Empty states:** the shared `EmptyState` replaces the plain sentences on:
+  - **Income sources:** "Where your money comes from".
+  - **The assistant's chat list:** "Ask your first question".
+  - **Goal history:** "Nothing saved yet", with a line saying that money added or taken out shows there.
+  - The earlier sentences are now the messages, so they read the same. The titles do not repeat them.
+- **Transactions filters:**
+  - A rounded search field, filled, with the search icon. Its label "Search merchant or note" stays inside it as the hint and remains the field's name for screen readers.
+  - The All/Expenses/Income segmented control is now three choice chips. Their selected state is announced.
+  - The date and category filters are pill chips in the same row, filled green with bold text while they filter. The category chip shows a dropdown arrow.
+  - "Clear filters" is unchanged.
+- **Tests:**
+  - 4 new: the search pill; the type chips' selected state, for screen readers too, and reset by "Clear filters"; a chosen category on its green chip; and a goal without entries.
+  - Two existing tests also check the new empty states.
+  - The type filter test now taps the "Expenses" chip.
+- **Verification (automated, as the owner asked from now on):**
+  - `flutter test` 313 passed (309 before), including the accessibility tests in both themes and the large-text test on a 320 px phone.
+  - `flutter analyze` is clean, and `dart format` is clean on all Dart source (`lib`, `test`, `tool`). `dart format .` itself crashed on a Windows path deep inside the git-ignored `build/` folder.
+  - `flutter build windows --debug` built, with Inter bundled in the build's assets.
+  - No secrets in the changes. The Windows plugin files the build rewrote (line endings only) were restored.
+  - The backend was not touched, and no manual check was needed.
