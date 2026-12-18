@@ -1,10 +1,24 @@
 # SpendScope
 
 [![CI](https://github.com/SarvethElionisAE5087/SpendScope/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SarvethElionisAE5087/SpendScope/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)
+![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
 
 **A privacy-first personal finance app for India: track spending, budgets and savings goals on Android and Windows, with on-server receipt scanning and a consent-based AI assistant.**
 
-> The repository is private for now, so the CI badge and the links to GitHub work only for people with access.
+<!--
+Screenshots: save PNGs in assets/screenshots/ with these names, then delete this comment line and the closing one below.
+
+| Dashboard | Receipt scan | AI assistant |
+|---|---|---|
+| ![Dashboard with monthly balance and six-month trend](assets/screenshots/dashboard.png) | ![Receipt scan review screen](assets/screenshots/receipt-scan.png) | ![Assistant answering a spending question](assets/screenshots/assistant.png) |
+
+![Scanning a receipt, checking the draft and saving it](assets/screenshots/receipt-flow.gif)
+
+Use invented data only: no real names, UPI IDs or account numbers.
+-->
 
 ## Highlights
 
@@ -31,9 +45,9 @@
   - Per-user data isolation, tested on every change.
   - A full data download, CSV export, and account deletion with 30 days to change your mind.
 - **Tested automatically.**
-  - Over 1,000 backend tests run against a real PostgreSQL database, alongside ruff and strict mypy.
-  - Over 300 Flutter tests include accessibility checks: contrast, tap targets, and large text on a small phone.
-  - GitHub Actions runs both on every push and pull request to `main`.
+  - 1,008 backend tests run against a real PostgreSQL database, alongside ruff and strict mypy.
+  - 313 Flutter tests include accessibility checks: contrast, tap targets, and large text on a small phone.
+  - GitHub Actions runs both on every push and pull request to `main` (counts from the CI run of 18 December 2026).
 
 ## Tech stack
 
@@ -46,6 +60,33 @@
 | AI | Google Gemini API, behind a provider-independent `LlmClient` interface |
 | CI | GitHub Actions (Ubuntu 24.04 with a PostgreSQL 18 service), actions pinned to commit SHAs |
 | Hosting | Planned: Azure for Students, Central India. The container image and deploy script are ready (`docs/DEPLOYMENT.md`); nothing is deployed yet |
+
+## Architecture
+
+SpendScope is a modular monolith: one Flutter client, one FastAPI backend and one PostgreSQL database.
+
+```mermaid
+flowchart LR
+    subgraph Client["Flutter app · Android and Windows"]
+        UI["Screens · Material 3"] --> State["Riverpod state"] --> Api["Dio API client<br/>+ secure token storage"]
+    end
+    subgraph Server["FastAPI backend"]
+        Routes["api/v1 routes"] --> Services["services<br/>(business logic)"] --> Repos["repositories<br/>(always user-scoped)"]
+        Services --> Integrations["integrations"]
+    end
+    Api -- "HTTPS · JSON · bearer token" --> Routes
+    Repos --> DB[("PostgreSQL")]
+    Integrations --> OCR["Tesseract OCR<br/>(on the server)"]
+    Integrations --> Files[("File store<br/>receipt images")]
+    Integrations -- "consented, totals only" --> LLM["Gemini API<br/>behind LlmClient"]
+```
+
+- **Thin routes, logic in services, data access in repositories.** A service may call another feature's service, never its repository.
+- **Every financial query is scoped by the `user_id` from the verified token**, never by a value from the request body.
+- **Money is never a float:** `NUMERIC` in PostgreSQL, `Decimal` in Python and Dart, and strings in JSON.
+- **Only the backend calls third parties.** The app never holds an OCR or AI provider key, and each provider sits behind a small interface (`LlmClient`, `OcrProvider`, `FileStore`), so tests use fakes.
+
+The full design is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Status
 
@@ -146,4 +187,6 @@ flutter test
 
 ## Licence
 
-There is no licence file yet, so the code is not offered for reuse.
+Copyright © 2026 Mugesh M. All rights reserved.
+
+The source is public so that it can be read and reviewed. No licence is granted to copy, modify, distribute or deploy it. Ask the author if you would like to reuse any part of it.
