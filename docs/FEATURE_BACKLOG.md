@@ -38,7 +38,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 
 ## 2. What to build first
 
-1. **M0 backend foundations: done (2026-12-02),** apart from CI (T-008).
+1. **M0 backend foundations: done (2026-12-02),** apart from CI (T-008, built 2026-12-18).
    1. Pinned `requirements.txt`; development tools in `requirements-dev.txt`.
    2. `core/config.py` (Settings from env), `core/database.py`, Alembic.
    3. Error handling (problem+json), request ID and logging middleware.
@@ -61,7 +61,7 @@ MVP (M0–M4) is roughly 9–12 weeks; Phase 2 roughly another 11–15 weeks.
 | T-005 | Problem+json error handlers, request ID middleware, redacting logger | P0 | S | **Done** 2026-12-02. `core/errors.py`, `core/logging.py` |
 | T-006 | `/api/v1` router + readiness endpoint | P0 | S | **Done** 2026-12-02. `GET /api/v1/health/ready`; `/health` unchanged |
 | T-007 | Test fixtures: test DB, transactional rollback per test, API client, user factory | P0 | M | **Done** 2026-12-02. The `user_factory` fixture was added with the `users` table on the M1 branch; it uses a placeholder password hash until T-102 |
-| T-008 | GitHub Actions CI (lint, type check, tests) | P1 | S | when a remote exists |
+| T-008 | GitHub Actions CI (lint, type check, tests) (**built** 2026-12-18: `.github/workflows/ci.yml`, a backend job with PostgreSQL 18 and an app job, on pushes and pull requests to `main`, no secrets) | P1 | S | done |
 | T-009 | Ruff + mypy configuration | P1 | S | **Done** 2026-12-02. ruff 0.17.6 and mypy 2.4.1 (strict, pydantic plugin) configured in `backend/pyproject.toml` |
 | T-010 | Flutter project init (Android + Windows) | P0 | S | **Done** 2026-11-30. Runs on the Android emulator; Windows build waits for the VS C++ workload |
 | T-011 | Flutter app shell: theme, go_router, Riverpod, Dio client, env config | P0 | M | **Done** 2026-11-30. Light/dark Material 3 themes, routing, Riverpod, Dio base client (no requests yet), `API_BASE_URL` dart-define |

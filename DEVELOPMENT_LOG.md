@@ -1151,3 +1151,22 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - `flutter build windows --debug` built, with Inter bundled in the build's assets.
   - No secrets in the changes. The Windows plugin files the build rewrote (line endings only) were restored.
   - The backend was not touched, and no manual check was needed.
+
+## 2026-12-18 – GitHub Actions CI (T-008), on `feature/github-actions-ci`
+
+- **The workflow** (`.github/workflows/ci.yml`; it replaces the empty `.github/workflows/.gitkeep`):
+  - Runs on pushes and pull requests to `main`, with `contents: read` permission only. A newer run on the same branch cancels the older one.
+- **Backend job** (Ubuntu 24.04, 20 minutes at most):
+  - Python 3.12 with pip caching, `pip install -r requirements-dev.txt`, then `ruff check .`, `ruff format --check .`, `mypy` and `pytest -q`.
+  - A PostgreSQL 18 service container holds `spendscope`. A step creates `spendscope_test`, because the tests refuse a test database that does not end in `_test` or that is the main one.
+  - Settings come from CI-only environment values: `ENVIRONMENT=development`, placeholder database URLs and `JWT_SECRET`, and `AI_PROVIDER=none`.
+  - The tests use the fake AI client and fake OCR provider. Tesseract tests skip because Tesseract is not installed, and the live AI set skips without `RUN_LIVE_AI`.
+- **App job** (Ubuntu 24.04, 20 minutes at most): Flutter 3.50.1 stable with caching, then `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test tool`, `flutter analyze` and `flutter test`.
+- **Pinned and minimal:** `actions/checkout` v7.0.1, `actions/setup-python` v7.1.0 and `subosito/flutter-action` v2.24.0, each pinned to its release's full commit SHA (looked up 2026-12-18). No secrets, no `.env` file, no artifacts.
+- **Checked before merging:**
+  - The YAML parses (PyYAML 6.0.4), with the triggers, permissions, both jobs, the step order and SHA pinning checked.
+  - The backend checks pass locally with the CI-style settings (`ENVIRONMENT=development`, `AI_PROVIDER=none`, the placeholder `JWT_SECRET`): ruff and mypy clean, `pytest` 1012 passed and 11 skipped.
+  - The app checks pass: format and analyze clean, `flutter test` 313 passed.
+  - Two tests name Windows paths, and both also work on Linux: the OCR test has a Linux font fallback, and the storage test only checks that such keys are refused.
+- **Not confirmed here:** the first run on GitHub. `gh` is not installed on this PC, and the repository is private (the public API answers 404), so its result needs the Actions page, or `gh` installed and signed in.
+- Also updated: README (CI paragraph) and FEATURE_BACKLOG (T-008 built).
