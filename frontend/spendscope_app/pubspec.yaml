@@ -78,6 +78,21 @@ flutter:
   # The terms of use and privacy notice, copied from docs/legal (T-407).
   assets:
     - assets/legal/
+    # Inter's licence (SIL Open Font License 1.1), which must ship with it.
+    - assets/fonts/Inter-OFL.txt
+
+  # Inter 4.1, bundled so no font is ever fetched over the network (app UI
+  # revamp). Static weights from the official release (github.com/rsms/inter).
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:
