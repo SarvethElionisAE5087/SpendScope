@@ -1,63 +1,87 @@
 # SpendScope
 
-SpendScope is a cross-platform personal finance application for Android and Windows. Accounts work end to end: registration, login, onboarding and password changes, with a FastAPI backend and PostgreSQL. Finance features (expenses, budgets, goals) start in milestone M2.
+[![CI](https://github.com/SarvethElionisAE5087/SpendScope/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SarvethElionisAE5087/SpendScope/actions/workflows/ci.yml)
 
-## Objectives
+**A privacy-first personal finance app for India: track spending, budgets and savings goals on Android and Windows, with on-server receipt scanning and a consent-based AI assistant.**
 
-- Provide a clear foundation for a personal finance application.
-- Keep the Flutter client and FastAPI backend as separate, maintainable components.
-- Add secure, tested features incrementally.
+> The repository is private for now, so the CI badge and the links to GitHub work only for people with access.
 
-## Technology stack
+## Highlights
 
-- Frontend: Flutter, Dart, Material Design 3, Riverpod, go_router, Dio
-- Backend: Python, FastAPI, SQLAlchemy
-- Database: PostgreSQL; SQLite is planned for future local/offline storage
-- Development tools: Git, GitHub, VS Code, Android Studio, Postman, Pytest
-- Docker is planned for a future setup.
+- **One Flutter app for Android and Windows.** Material 3 in light and dark, with layouts that adapt from a 320 px phone to a wide desktop window. Inter 4.1 is bundled with the app, so no font is fetched over the network, and amounts use tabular figures in en-IN format (₹1,23,456.00).
+- **Everyday money tracking.**
+  - Transactions with categories and sub-categories, income sources, search and filter chips.
+  - Monthly budgets that show on track, near the limit or over budget, and savings goals with contributions.
+  - A dashboard with this month's net balance, the change since last month, top categories and a six-month trend.
+- **Receipt and UPI screenshot scanning.**
+  - Tesseract OCR runs on SpendScope's own server; there is no cloud OCR.
+  - UPI IDs, phone numbers and bank account digits are masked before any text is stored.
+  - Nothing is saved until you check the details.
+  - Images come from the camera, gallery or share sheet on Android, or by paste or drag-and-drop on Windows.
+- **An AI assistant with privacy guardrails.**
+  - Google's Gemini API (`gemini-3.5-flash-lite`), off until you agree to a versioned consent screen.
+  - Its tools are read-only, scoped to your own data and return totals only: transaction notes, merchants and payees are never sent.
+  - Expenses it drafts are saved only after you check them.
+  - 30 questions per user per day, and a US$2 daily cap for the server.
+  - Prompt-injection and hallucination checks.
+  - Development uses Gemini's free tier with invented data only; the server refuses the free tier in production.
+- **Privacy and security by design.**
+  - A Privacy Notice and Terms of Use written for India's Digital Personal Data Protection Act, 2023 (a lawyer's review is still pending), which users accept again when they change.
+  - Argon2id password hashing, 15-minute access tokens with rotating refresh tokens and reuse detection, and rate limits.
+  - Per-user data isolation, tested on every change.
+  - A full data download, CSV export, and account deletion with 30 days to change your mind.
+- **Tested automatically.**
+  - Over 1,000 backend tests run against a real PostgreSQL database, alongside ruff and strict mypy.
+  - Over 300 Flutter tests include accessibility checks: contrast, tap targets, and large text on a small phone.
+  - GitHub Actions runs both on every push and pull request to `main`.
 
-## Development status
+## Tech stack
 
-| Area | Status |
+| Layer | Technology |
 |---|---|
-| Planning | Product, architecture, database, API, security and backlog documents in `docs/`; decisions recorded in `docs/DECISIONS.md` |
-| Flutter app | M0 and M1 done: welcome screen, light and dark themes, responsive layout; registration, login, onboarding and change password against the backend, with the sign-in token in secure storage. M2: transaction list (by day, filters, search), add/edit/delete with undo (+ button on phones, Ctrl+N on desktops), category and income-source management, exact `Money` amounts in en-IN format. The dashboard with charts is M3. |
-| Backend | M0 and M1 done: accounts, profiles, notification preferences, refresh tokens and categories tables; Argon2id passwords with a common-password check; register, login, refresh, logout and change-password endpoints with JWT access tokens and rotating refresh tokens; rate limits; `/users/me` and profile endpoints; default categories at registration. |
-| Windows desktop build | Works (debug build checked 2026-12-04): needs Visual Studio Build Tools with the C++ desktop workload and ATL, and Windows Developer Mode |
+| App | Flutter 3.50.1 (Dart 3.14), Material 3, Riverpod, go_router, Dio, fl_chart, Inter 4.1 |
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic, httpx |
+| Database | PostgreSQL 18; SQLite for offline storage is planned |
+| OCR | Tesseract 5, on the server |
+| AI | Google Gemini API, behind a provider-independent `LlmClient` interface |
+| CI | GitHub Actions (Ubuntu 24.04 with a PostgreSQL 18 service), actions pinned to commit SHAs |
+| Hosting | Planned: Azure for Students, Central India. The container image and deploy script are ready (`docs/DEPLOYMENT.md`); nothing is deployed yet |
 
-Primary market: India (INR, en-IN, Asia/Kolkata defaults). See `DEVELOPMENT_LOG.md` for the detailed status and history.
+## Status
+
+- **Built:**
+  - M0 to M5: foundations; accounts; tracking; budgets, goals and the dashboard; exports, account deletion, legal documents and release setup; receipt and UPI scanning; and the AI assistant.
+  - A UI revamp across the main screens.
+- **Not yet:**
+  - A public release, which waits for email verification and password reset (M6).
+  - The live Azure deployment.
+  - Offline storage.
+- **Primary market:** India (INR, en-IN, Asia/Kolkata).
+
+The detailed history is in [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md), and the plan in [`docs/FEATURE_BACKLOG.md`](docs/FEATURE_BACKLOG.md).
 
 ## Repository structure
 
 ```
-backend/                  FastAPI application (app/) and tests (tests/)
+backend/                  FastAPI application (app/), migrations (alembic/), tests (tests/), tools (tools/)
 frontend/spendscope_app/  Flutter app for Android and Windows
-docs/                     PRD, architecture, database, API, security, backlog, decisions
-assets/, scripts/         Shared assets and helper scripts (empty placeholders)
+docs/                     PRD, architecture, database, API, security, deployment, backlog, decisions, legal
+.github/workflows/        CI (ci.yml)
+assets/, scripts/         Shared assets and helper scripts
 ```
 
 ## Getting started
 
-### Flutter app
-
-Requirements: Flutter 3.50.1 (Dart 3.14.0) and the Android SDK; for Windows builds, also Visual Studio with the C++ desktop workload. From `frontend/spendscope_app`:
-
-```powershell
-flutter pub get
-flutter analyze
-flutter test
-flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000
-```
-
-Use the device ID shown by `flutter devices`. `10.0.2.2` is this computer as seen from the Android emulator, so start the backend first. Building the app needs Windows Developer Mode (Settings → System → For developers), because Flutter links plugin code with symbolic links; `flutter analyze` and `flutter test` work without it.
-
-See `frontend/spendscope_app/README.md` for details.
-
 ### Backend
 
-Requirements: Python 3.12 and PostgreSQL 18 running on `localhost:5432`, with an app role and two databases (`spendscope` and `spendscope_test`). Settings come from environment variables or a `.env` file in the repository root. Copy `.env.example` to `.env` and fill in `DATABASE_URL` and `TEST_DATABASE_URL`. `.env.example` contains placeholders only; never commit a real `.env`.
+You need:
 
-From `backend`:
+- Python 3.12.
+- PostgreSQL 18 on `localhost:5432`, with an app role and two databases, `spendscope` and `spendscope_test`.
+- Optionally, Tesseract 5 for receipt scanning (set `TESSERACT_CMD` if it is not on `PATH`).
+
+1. Copy `.env.example` to `.env` in the repository root, and fill in `DATABASE_URL`, `TEST_DATABASE_URL` and `JWT_SECRET`. `.env.example` holds placeholders only; never commit a real `.env`. The AI assistant is off by default (`AI_PROVIDER=none`); `AI_PROVIDER=fake` gives a fixed development answer without any provider.
+2. From `backend/`:
 
 ```powershell
 python -m venv .venv                                   # first time only
@@ -66,31 +90,60 @@ python -m venv .venv                                   # first time only
 .venv\Scripts\python -m uvicorn app.main:app --reload   # http://127.0.0.1:8000/health
 ```
 
-Checks to run before every commit:
+Interactive API docs are at `/docs` outside production.
+
+### App
+
+You need:
+
+- Flutter 3.50.1 (Dart 3.14) and the Android SDK.
+- For Windows builds, Visual Studio with the C++ desktop workload, and Windows Developer Mode (Settings → System → For developers), because Flutter links plugin code with symbolic links.
+
+From `frontend/spendscope_app/`, with the backend running:
 
 ```powershell
-.venv\Scripts\python -m pytest            # unit and integration tests (integration tests use spendscope_test)
-.venv\Scripts\python -m ruff format --check .
-.venv\Scripts\python -m ruff check .
-.venv\Scripts\python -m mypy              # strict type checking
+flutter pub get
+flutter run -d windows                                                          # Windows desktop
+flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000    # Android emulator
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the same checks, and the app's (`dart format --output=none --set-exit-if-changed lib test tool`, `flutter analyze`, `flutter test`), on every push and pull request to `main`. It uses a throwaway PostgreSQL 18 and CI-only settings: no secrets and no `.env` file.
+Use the device ID that `flutter devices` shows. `10.0.2.2` is this computer as seen from the Android emulator. See [`frontend/spendscope_app/README.md`](frontend/spendscope_app/README.md) for more.
 
-Endpoints today: `GET /health` (liveness), `GET /api/v1/health/ready` (checks the database), the authentication endpoints `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout` and `/logout-all`, and the signed-in user's account and profile under `/api/v1/users/me` (see `docs/API_DOCUMENTATION.md`). Login and registration are rate limited in memory, per process (SECURITY.md §8). The API is not production-ready: there is no HTTPS setup or hosting yet (backlog M4). Interactive API docs are at `/docs` outside production.
+### Checks
+
+These run before every merge, locally and in CI:
+
+```powershell
+# backend/
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m ruff format --check .
+.venv\Scripts\python -m mypy              # strict type checking
+.venv\Scripts\python -m pytest            # unit and integration tests (integration tests use spendscope_test)
+
+# frontend/spendscope_app/
+dart format --output=none --set-exit-if-changed lib test tool
+flutter analyze
+flutter test
+```
+
+[GitHub Actions](.github/workflows/ci.yml) runs the same checks on every push and pull request to `main`. It uses a throwaway PostgreSQL 18 and CI-only settings, with no secrets and no `.env` file. Two groups of tests skip there:
+
+- The 4 Tesseract tests, because the Linux runner has no Tesseract.
+- The 11 live AI checks, which run only on request with `RUN_LIVE_AI=1` and a provider key.
 
 ## Documentation
 
-- `docs/PRD.md`: product requirements and feature catalogue
-- `docs/ARCHITECTURE.md`: system design and Flutter/FastAPI structure
-- `docs/DATABASE.md`: data model
-- `docs/API_DOCUMENTATION.md`: planned REST API
-- `docs/SECURITY.md`: security and privacy design
-- `docs/FEATURE_BACKLOG.md`: milestones and task backlog
-- `docs/DECISIONS.md`: decision record
-- `CLAUDE.md`: project guidance for AI-assisted development
+- [`docs/PRD.md`](docs/PRD.md): product requirements and feature catalogue
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): system design and the Flutter and FastAPI structure
+- [`docs/DATABASE.md`](docs/DATABASE.md): data model
+- [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md): REST API
+- [`docs/SECURITY.md`](docs/SECURITY.md): security and privacy design
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): hosting plan and checklist before external users
+- [`docs/FEATURE_BACKLOG.md`](docs/FEATURE_BACKLOG.md): milestones and task backlog
+- [`docs/DECISIONS.md`](docs/DECISIONS.md): decision record
+- [`docs/legal/`](docs/legal/): Privacy Notice, Terms of Use and their review checklist
+- [`CLAUDE.md`](CLAUDE.md): project guidance for AI-assisted development
 
-## Planned platforms
+## Licence
 
-- Android
-- Windows desktop
+There is no licence file yet, so the code is not offered for reuse.
