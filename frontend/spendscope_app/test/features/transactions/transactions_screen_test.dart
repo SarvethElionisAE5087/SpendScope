@@ -115,6 +115,71 @@ void main() {
     );
   });
 
+  group('search and filter chips', () {
+    bool selected(WidgetTester tester, String label) => tester
+        .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
+        .selected;
+
+    testWidgets('the search field is a rounded pill', (tester) async {
+      await openHome(tester);
+
+      final field = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Search merchant or note'),
+      );
+      final border = field.decoration!.enabledBorder! as OutlineInputBorder;
+      expect(border.borderRadius, const BorderRadius.all(Radius.circular(28)));
+      expect(field.decoration!.prefixIcon, isNotNull);
+    });
+
+    testWidgets('the type chips show which one filters the list', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final backend = await openHome(tester);
+      expect(selected(tester, 'All'), isTrue);
+
+      await tapAndSettle(tester, find.widgetWithText(ChoiceChip, 'Income'));
+
+      expect(lastListQuery(backend)['type'], 'income');
+      expect(selected(tester, 'Income'), isTrue);
+      expect(selected(tester, 'All'), isFalse);
+      expect(
+        tester.getSemantics(find.widgetWithText(ChoiceChip, 'Income')),
+        matchesSemantics(
+          label: 'Income',
+          isSelected: true,
+          hasSelectedState: true,
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+
+      await tapAndSettle(tester, find.text('Clear filters'));
+      expect(selected(tester, 'All'), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('a chosen category shows on its chip, filled green', (
+      tester,
+    ) async {
+      final backend = await openHome(tester);
+
+      await tapAndSettle(tester, find.byTooltip('Filter by category'));
+      await tapAndSettle(tester, find.text('Food').last);
+
+      expect(lastListQuery(backend)['category_id'], 'c-food');
+      final chip = tester.widget<Chip>(
+        find.ancestor(of: find.text('Food'), matching: find.byType(Chip)),
+      );
+      final scheme = Theme.of(tester.element(find.byType(Chip))).colorScheme;
+      expect(chip.backgroundColor, scheme.primaryContainer);
+    });
+  });
+
   testWidgets('an empty list invites the first expense', (tester) async {
     await openHome(tester);
 
@@ -127,13 +192,7 @@ void main() {
   ) async {
     final backend = await openHome(tester);
 
-    await tapAndSettle(
-      tester,
-      find.descendant(
-        of: find.byType(SegmentedButton<String?>),
-        matching: find.text('Expenses'),
-      ),
-    );
+    await tapAndSettle(tester, find.widgetWithText(ChoiceChip, 'Expenses'));
     expect(lastListQuery(backend)['type'], 'expense');
 
     await tester.enterText(

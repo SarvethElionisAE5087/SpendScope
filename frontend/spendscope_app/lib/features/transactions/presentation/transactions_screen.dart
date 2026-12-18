@@ -258,17 +258,42 @@ class _FiltersState extends ConsumerState<_Filters> {
         ? 'Any date'
         : '${Dates.short(filters.from!)} – ${Dates.short(filters.to!)}';
 
+    final scheme = Theme.of(context).colorScheme;
+    const pill = BorderRadius.all(Radius.circular(28));
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // A rounded search field: the label stays inside it as the hint,
+          // and screen readers keep reading it as the field's name.
           TextField(
             controller: _search,
             onChanged: _onSearchChanged,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               labelText: 'Search merchant or note',
+              floatingLabelBehavior: FloatingLabelBehavior.never,
+              filled: true,
+              fillColor: scheme.surfaceContainerHigh,
+              border: const OutlineInputBorder(
+                borderRadius: pill,
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: const OutlineInputBorder(
+                borderRadius: pill,
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: pill,
+                borderSide: BorderSide(color: scheme.primary, width: 2),
+              ),
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _search.text.isEmpty
                   ? null
@@ -282,27 +307,49 @@ class _FiltersState extends ConsumerState<_Filters> {
                     ),
             ),
           ),
-          const SizedBox(height: 12),
-          SegmentedButton<String?>(
-            segments: const [
-              ButtonSegment(value: null, label: Text('All')),
-              ButtonSegment(value: 'expense', label: Text('Expenses')),
-              ButtonSegment(value: 'income', label: Text('Income')),
-            ],
-            selected: {filters.type},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) =>
-                _apply(_with(type: () => selection.first)),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.md),
+          // One row of chips: the type, then the date and the category, each
+          // green while it filters the list.
           Wrap(
-            spacing: 8,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              ActionChip(
+              for (final (type, label) in const [
+                (null, 'All'),
+                ('expense', 'Expenses'),
+                ('income', 'Income'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: filters.type == type,
+                  showCheckmark: false,
+                  shape: _FilterPill.shape(
+                    scheme,
+                    selected: filters.type == type,
+                  ),
+                  selectedColor: scheme.primaryContainer,
+                  labelStyle: _FilterPill.labelStyle(
+                    scheme,
+                    selected: filters.type == type,
+                  ),
+                  onSelected: (_) => _apply(_with(type: () => type)),
+                ),
+              FilterChip(
                 avatar: const Icon(Icons.date_range, size: 18),
                 label: Text(datesLabel),
-                onPressed: _pickDates,
+                selected: filters.from != null,
+                showCheckmark: false,
+                shape: _FilterPill.shape(
+                  scheme,
+                  selected: filters.from != null,
+                ),
+                selectedColor: scheme.primaryContainer,
+                labelStyle: _FilterPill.labelStyle(
+                  scheme,
+                  selected: filters.from != null,
+                ),
+                onSelected: (_) => _pickDates(),
               ),
               PopupMenuButton<String?>(
                 tooltip: 'Filter by category',
@@ -317,7 +364,21 @@ class _FiltersState extends ConsumerState<_Filters> {
                 ],
                 child: Chip(
                   avatar: const Icon(Icons.category_outlined, size: 18),
-                  label: Text(category?.name ?? 'Any category'),
+                  label: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: Text(category?.name ?? 'Any category')),
+                      const Icon(Icons.arrow_drop_down, size: 18),
+                    ],
+                  ),
+                  shape: _FilterPill.shape(scheme, selected: category != null),
+                  backgroundColor: category == null
+                      ? null
+                      : scheme.primaryContainer,
+                  labelStyle: _FilterPill.labelStyle(
+                    scheme,
+                    selected: category != null,
+                  ),
                 ),
               ),
               if (!filters.isEmpty)
@@ -334,6 +395,23 @@ class _FiltersState extends ConsumerState<_Filters> {
       ),
     );
   }
+}
+
+/// The look of the Transactions filter chips: pills with a thin border, filled
+/// green with bold text while they filter the list.
+abstract final class _FilterPill {
+  static OutlinedBorder shape(ColorScheme scheme, {required bool selected}) =>
+      StadiumBorder(
+        side: BorderSide(
+          color: selected ? scheme.primaryContainer : scheme.outlineVariant,
+        ),
+      );
+
+  static TextStyle labelStyle(ColorScheme scheme, {required bool selected}) =>
+      TextStyle(
+        color: selected ? scheme.onPrimaryContainer : scheme.onSurface,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+      );
 }
 
 class _Totals extends StatelessWidget {
