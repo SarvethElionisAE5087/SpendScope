@@ -7,7 +7,11 @@ import 'package:spendscope_app/core/formatting/dates.dart';
 import 'package:spendscope_app/core/layout/app_layout.dart';
 import 'package:spendscope_app/core/money/money.dart';
 import 'package:spendscope_app/core/network/api_exception.dart';
+import 'package:spendscope_app/core/theme/app_spacing.dart';
+import 'package:spendscope_app/core/widgets/empty_state.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
+import 'package:spendscope_app/core/widgets/responsive.dart';
+import 'package:spendscope_app/core/widgets/reveal.dart';
 import 'package:spendscope_app/core/widgets/status_progress.dart';
 import 'package:spendscope_app/features/auth/presentation/widgets/account_menu_button.dart';
 import 'package:spendscope_app/features/goals/data/goals_api.dart';
@@ -59,25 +63,38 @@ class GoalsScreen extends ConsumerWidget {
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+          constraints: const BoxConstraints(
+            maxWidth: AppLayout.contentMaxWidth,
+          ),
           child: switch (goals) {
-            AsyncData(:final value) when value.isEmpty => const Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                'No savings goals yet. Add one, such as an emergency fund, and '
-                'track how close you are.',
-                textAlign: TextAlign.center,
-              ),
+            AsyncData(:final value) when value.isEmpty => const EmptyState(
+              icon: Icons.savings_outlined,
+              title: 'Start a savings goal',
+              message:
+                  'No savings goals yet. Add one, such as an emergency fund, '
+                  'and track how close you are.',
             ),
             AsyncData(:final value) => ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                88,
+              ),
               children: [
-                for (final goal in value)
-                  _GoalCard(
-                    goal: goal,
-                    locale: locale,
-                    onTap: () => context.go(AppRoutes.goal(goal.id)),
-                  ),
+                CardGrid(
+                  children: [
+                    for (final (index, goal) in value.indexed)
+                      Reveal(
+                        order: index,
+                        child: _GoalCard(
+                          goal: goal,
+                          locale: locale,
+                          onTap: () => context.go(AppRoutes.goal(goal.id)),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
             AsyncError(:final error) => Padding(
@@ -109,25 +126,75 @@ class _GoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     String money(String amount) =>
         Money.fromApi(amount, goal.currency).format(locale: locale);
     final by = goal.targetDate == null
         ? ''
         : ' · by ${Dates.short(goal.targetDate!)}';
+    final (icon, background, foreground) = switch (goal.status) {
+      'achieved' => (
+        Icons.emoji_events_outlined,
+        scheme.primaryContainer,
+        scheme.onPrimaryContainer,
+      ),
+      'paused' || 'cancelled' => (
+        Icons.pause_circle_outline,
+        scheme.surfaceContainerHighest,
+        scheme.onSurfaceVariant,
+      ),
+      _ => (
+        Icons.savings_outlined,
+        scheme.secondaryContainer,
+        scheme.onSecondaryContainer,
+      ),
+    };
     return Card(
-      margin: const EdgeInsets.only(top: 8),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(goal.name, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 2),
-              Text('${money(goal.saved)} of ${money(goal.targetAmount)}$by'),
-              const SizedBox(height: 8),
+              Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: background,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(icon, color: foreground),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(goal.name, style: theme.textTheme.titleMedium),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              // What is saved stands out; the target and date follow in one
+              // line, as one sentence.
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: money(goal.saved),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    TextSpan(text: ' of ${money(goal.targetAmount)}$by'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               StatusProgress(percent: goal.percent, status: goal.status),
             ],
           ),
