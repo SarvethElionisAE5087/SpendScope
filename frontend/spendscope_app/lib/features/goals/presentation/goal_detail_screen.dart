@@ -7,6 +7,7 @@ import 'package:spendscope_app/core/formatting/dates.dart';
 import 'package:spendscope_app/core/layout/app_layout.dart';
 import 'package:spendscope_app/core/money/money.dart';
 import 'package:spendscope_app/core/network/api_exception.dart';
+import 'package:spendscope_app/core/widgets/empty_state.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/core/widgets/status_progress.dart';
 import 'package:spendscope_app/features/dashboard/data/analytics_api.dart';
@@ -227,9 +228,11 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
           child: Text('History', style: theme.textTheme.titleMedium),
         ),
         if (history.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('Nothing saved yet.'),
+          const EmptyState(
+            icon: Icons.history,
+            title: 'Nothing saved yet',
+            message:
+                'Money you add to this goal, or take out of it, shows here.',
           ),
         for (final c in history)
           ListTile(

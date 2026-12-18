@@ -8,6 +8,8 @@ import 'package:spendscope_app/features/assistant/data/assistant_api.dart';
 import 'package:spendscope_app/features/assistant/presentation/assistant_parts.dart';
 import 'package:spendscope_app/features/assistant/presentation/chat_parts.dart';
 
+import 'package:spendscope_app/core/widgets/empty_state.dart';
+
 import '../../helpers/fake_backend.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/pump_app.dart';
@@ -157,6 +159,10 @@ void main() {
       // Back on the assistant, now with today's questions and no chats.
       expect(find.text('26 of 30 questions left today'), findsOneWidget);
       expect(find.textContaining('No chats yet'), findsOneWidget);
+      expect(
+        find.widgetWithText(EmptyState, 'Ask your first question'),
+        findsOneWidget,
+      );
       expect(
         find.widgetWithText(FloatingActionButton, 'New chat'),
         findsOneWidget,

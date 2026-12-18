@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:spendscope_app/core/formatting/dates.dart';
 
+import 'package:spendscope_app/core/widgets/empty_state.dart';
+
 import '../../helpers/fake_backend.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/pump_app.dart';
@@ -75,6 +77,20 @@ void main() {
       'target_amount': '50000.00',
     });
     expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('a goal without entries says nothing is saved yet', (
+    tester,
+  ) async {
+    final backend = await openGoals(tester);
+    backend.reply('GET', 'goals/g1/contributions', 200, {'items': <Object>[]});
+
+    await tapAndSettle(tester, find.text('Emergency fund'));
+
+    expect(
+      find.widgetWithText(EmptyState, 'Nothing saved yet'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('adds and withdraws money from a goal', (tester) async {
