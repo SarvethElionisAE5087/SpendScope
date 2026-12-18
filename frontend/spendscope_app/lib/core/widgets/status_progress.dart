@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:spendscope_app/core/theme/app_colors.dart';
+
 /// How far through a budget or goal, as a bar plus words, so colour is never
 /// the only signal.
 class StatusProgress extends StatelessWidget {
@@ -30,9 +32,13 @@ class StatusProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // Green, then amber near the limit, then red over it.
+    final amber = theme.brightness == Brightness.light
+        ? AppColors.amber700
+        : AppColors.amber300;
     final color = switch (status) {
       'exceeded' => scheme.error,
-      'warning' => scheme.tertiary,
+      'warning' => amber,
       'paused' || 'cancelled' => scheme.outline,
       _ => scheme.primary,
     };
@@ -43,8 +49,8 @@ class StatusProgress extends StatelessWidget {
         LinearProgressIndicator(
           value: value,
           color: color,
-          minHeight: 8,
-          borderRadius: BorderRadius.circular(4),
+          minHeight: 10,
+          borderRadius: BorderRadius.circular(5),
           semanticsLabel: '${label(status)}, $percent percent',
         ),
         const SizedBox(height: 4),
@@ -54,7 +60,12 @@ class StatusProgress extends StatelessWidget {
               child: Text(
                 label(status),
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: status == 'exceeded' ? scheme.error : null,
+                  fontWeight: FontWeight.w600,
+                  color: switch (status) {
+                    'exceeded' => scheme.error,
+                    'warning' => amber,
+                    _ => null,
+                  },
                 ),
               ),
             ),

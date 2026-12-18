@@ -6,6 +6,11 @@ import 'package:material_ui/material_ui.dart';
 /// constants directly only for brand artwork that looks the same in light and
 /// dark themes, such as the logo and illustrations.
 abstract final class AppColors {
+  // Warnings, such as a budget near its limit (app UI revamp). Amber 700 stays
+  // above 4.5:1 on light cards; amber 300 on dark ones.
+  static const Color amber300 = Color(0xFFFCD34D);
+  static const Color amber700 = Color(0xFFB45309);
+
   static const Color navy950 = Color(0xFF050D1C);
   static const Color navy900 = Color(0xFF071226);
   static const Color navy800 = Color(0xFF0B1B36);

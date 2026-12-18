@@ -9,9 +9,12 @@ import 'package:spendscope_app/app/routes.dart';
 import 'package:spendscope_app/core/formatting/dates.dart';
 import 'package:spendscope_app/core/layout/app_layout.dart';
 import 'package:spendscope_app/core/money/money.dart';
+import 'package:spendscope_app/core/theme/app_spacing.dart';
 import 'package:spendscope_app/core/widgets/amount_tile.dart';
 import 'package:spendscope_app/core/widgets/category_avatar.dart';
+import 'package:spendscope_app/core/widgets/empty_state.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
+import 'package:spendscope_app/core/widgets/stat_card.dart';
 import 'package:spendscope_app/features/auth/presentation/widgets/account_menu_button.dart';
 import 'package:spendscope_app/features/categories/data/categories_api.dart';
 import 'package:spendscope_app/features/profile/presentation/current_profile.dart';
@@ -123,8 +126,21 @@ class _Body extends ConsumerWidget {
       else ...[
         for (final group in _groupByDay(state.items)) ...[
           _DayHeading(group.first.occurredOn),
-          for (final transaction in group)
-            _TransactionTile(transaction: transaction, locale: locale),
+          // One bordered card per day, its rows divided by thin lines.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final (index, transaction) in group.indexed) ...[
+                    if (index > 0) const Divider(indent: 72),
+                    _TransactionTile(transaction: transaction, locale: locale),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ],
         if (state.hasMore)
           // A new key per page, so each page end asks for the next page.
@@ -143,7 +159,7 @@ class _Body extends ConsumerWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: width >= AppLayout.expandedMinWidth
-                ? AppLayout.singleColumnMaxWidth + 160
+                ? AppLayout.listMaxWidth
                 : double.infinity,
           ),
           child: ListView(
@@ -328,24 +344,50 @@ class _Totals extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    Widget total(String label, String value) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: theme.textTheme.labelLarge),
-          const SizedBox(height: 4),
-          Text(value, style: theme.textTheme.titleMedium),
-        ],
-      ),
+    final incomeCard = StatCard(
+      label: 'Income',
+      amount: income,
+      icon: Icons.south_west,
+      compact: true,
     );
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [total('Income', income), total('Expenses', expense)],
-        ),
+    final expenseCard = StatCard(
+      label: 'Expenses',
+      amount: expense,
+      icon: Icons.north_east,
+      compact: true,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Side by side unless large text leaves the amounts no room.
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          if (constraints.maxWidth < 340 || scale > 1.3) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                incomeCard,
+                const SizedBox(height: AppSpacing.md),
+                expenseCard,
+              ],
+            );
+          }
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: incomeCard),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: expenseCard),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -360,12 +402,18 @@ class _DayHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg + 4,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
       child: Semantics(
         header: true,
         child: Text(
           Dates.dayHeading(date),
           style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
@@ -400,12 +448,19 @@ class _TransactionTile extends StatelessWidget {
         : '−${t.amount.format(locale: locale)}';
 
     return AmountTile(
-      leading: CategoryAvatar(icon: t.category?.icon, color: t.category?.color),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md,
+      ),
+      leading: t.category == null && t.isIncome
+          ? const CategoryAvatar(icon: 'payments', color: '#00897B')
+          : CategoryAvatar(icon: t.category?.icon, color: t.category?.color),
       title: title,
       subtitle: details.isEmpty ? null : details,
       maxLines: 2,
       amount: amount,
       amountStyle: theme.textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w600,
         color: t.isIncome ? theme.colorScheme.primary : null,
       ),
       onTap: () => context.go(AppRoutes.transaction(t.id)),
@@ -419,34 +474,17 @@ class _Empty extends StatelessWidget {
   final bool filtered;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        children: [
-          Icon(
-            filtered ? Icons.filter_alt_off_outlined : Icons.receipt_long,
-            size: 48,
-            color: theme.colorScheme.primary,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            filtered ? 'Nothing matches these filters' : 'No transactions yet',
-            style: theme.textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            filtered
-                ? 'Try other filters, or clear them.'
-                : 'Add your first expense to start tracking.',
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => filtered
+      ? const EmptyState(
+          icon: Icons.filter_alt_off_outlined,
+          title: 'Nothing matches these filters',
+          message: 'Try other filters, or clear them.',
+        )
+      : const EmptyState(
+          icon: Icons.receipt_long_outlined,
+          title: 'No transactions yet',
+          message: 'Add your first expense to start tracking.',
+        );
 }
 
 /// Asks for the next page as soon as it is built, which the list does when

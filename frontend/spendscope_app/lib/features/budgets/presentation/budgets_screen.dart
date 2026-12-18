@@ -5,9 +5,13 @@ import 'package:spendscope_app/core/formatting/months.dart';
 import 'package:spendscope_app/core/layout/app_layout.dart';
 import 'package:spendscope_app/core/money/money.dart';
 import 'package:spendscope_app/core/network/api_exception.dart';
+import 'package:spendscope_app/core/theme/app_spacing.dart';
 import 'package:spendscope_app/core/widgets/category_avatar.dart';
+import 'package:spendscope_app/core/widgets/empty_state.dart';
 import 'package:spendscope_app/core/widgets/error_banner.dart';
 import 'package:spendscope_app/core/widgets/month_switcher.dart';
+import 'package:spendscope_app/core/widgets/responsive.dart';
+import 'package:spendscope_app/core/widgets/reveal.dart';
 import 'package:spendscope_app/core/widgets/status_progress.dart';
 import 'package:spendscope_app/features/auth/presentation/widgets/account_menu_button.dart';
 import 'package:spendscope_app/features/budgets/data/budgets_api.dart';
@@ -92,9 +96,16 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+          constraints: const BoxConstraints(
+            maxWidth: AppLayout.contentMaxWidth,
+          ),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              88,
+            ),
             children: [
               MonthSwitcher(
                 month: _month,
@@ -103,11 +114,13 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               ...switch (month) {
                 AsyncData(:final value) => [
                   if (value.overall != null)
-                    _BudgetCard(
-                      budget: value.overall!,
-                      money: money,
-                      onEdit: () => _openForm(value, budget: value.overall),
-                      onDelete: () => _delete(value.overall!),
+                    Reveal(
+                      child: _BudgetCard(
+                        budget: value.overall!,
+                        money: money,
+                        onEdit: () => _openForm(value, budget: value.overall),
+                        onDelete: () => _delete(value.overall!),
+                      ),
                     )
                   else
                     OutlinedButton.icon(
@@ -115,22 +128,29 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                       icon: const Icon(Icons.add),
                       label: const Text('Set an overall budget'),
                     ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.lg),
                   if (value.items.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'No category budgets for this month. Add one to see '
-                        'how your spending compares.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  for (final budget in value.items)
-                    _BudgetCard(
-                      budget: budget,
-                      money: money,
-                      onEdit: () => _openForm(value, budget: budget),
-                      onDelete: () => _delete(budget),
+                    const EmptyState(
+                      icon: Icons.pie_chart_outline,
+                      title: 'Set limits by category',
+                      message:
+                          'No category budgets for this month. Add one to see '
+                          'how your spending compares.',
+                    )
+                  else
+                    CardGrid(
+                      children: [
+                        for (final (index, budget) in value.items.indexed)
+                          Reveal(
+                            order: index + 1,
+                            child: _BudgetCard(
+                              budget: budget,
+                              money: money,
+                              onEdit: () => _openForm(value, budget: budget),
+                              onDelete: () => _delete(budget),
+                            ),
+                          ),
+                      ],
                     ),
                 ],
                 AsyncError(:final error) => [
@@ -166,53 +186,92 @@ class _BudgetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final name = budget.categoryName ?? 'Overall budget';
     final over = budget.remaining.startsWith('-');
     final left = over
         ? '${money(budget.remaining.substring(1))} over'
         : '${money(budget.remaining)} left';
     return Card(
-      margin: const EdgeInsets.only(top: 8),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onEdit,
-        borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.xs,
+            AppSpacing.lg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (budget.categoryId != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: CategoryAvatar(
-                    icon: budget.categoryIcon,
-                    color: budget.categoryColor,
+              Row(
+                children: [
+                  if (budget.categoryId != null)
+                    CategoryAvatar(
+                      icon: budget.categoryIcon,
+                      color: budget.categoryColor,
+                      size: 44,
+                    )
+                  else
+                    ExcludeSemantics(
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          Icons.account_balance_wallet_outlined,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(name, style: theme.textTheme.titleMedium),
                   ),
-                ),
-              Expanded(
+                  PopupMenuButton<String>(
+                    tooltip: 'Actions for $name',
+                    onSelected: (action) =>
+                        action == 'edit' ? onEdit() : onDelete(),
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(name, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${money(budget.spent)} of ${money(budget.amount)} · $left',
+                    // What was spent stands out; the limit and what is left
+                    // follow in one line, as one sentence.
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: money(budget.spent),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          TextSpan(text: ' of ${money(budget.amount)} · $left'),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     StatusProgress(
                       percent: budget.percentUsed,
                       status: budget.status,
                     ),
                   ],
                 ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Actions for $name',
-                onSelected: (action) =>
-                    action == 'edit' ? onEdit() : onDelete(),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ],
               ),
             ],
           ),

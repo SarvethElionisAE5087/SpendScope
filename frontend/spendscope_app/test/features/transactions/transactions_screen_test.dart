@@ -86,6 +86,35 @@ void main() {
     expect(find.text('₹1,650.50'), findsOneWidget); // expense total
   });
 
+  testWidgets("a day's transactions share one card", (tester) async {
+    await openHome(
+      tester,
+      page: pageJson([
+        transactionJson(
+          id: 't1',
+          amount: '450.00',
+          occurredOn: '2026-11-29',
+          category: food,
+          merchant: 'Fresh Mart',
+        ),
+        transactionJson(
+          id: 't2',
+          amount: '1200.50',
+          occurredOn: '2026-11-29',
+          category: food,
+          note: 'Dinner',
+        ),
+      ]),
+    );
+
+    Finder cardOf(String text) =>
+        find.ancestor(of: find.text(text), matching: find.byType(Card));
+    expect(
+      tester.element(cardOf('Fresh Mart')),
+      tester.element(cardOf('−₹1,200.50')),
+    );
+  });
+
   testWidgets('an empty list invites the first expense', (tester) async {
     await openHome(tester);
 

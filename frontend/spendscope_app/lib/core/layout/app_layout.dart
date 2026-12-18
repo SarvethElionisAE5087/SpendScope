@@ -21,6 +21,17 @@ abstract final class AppLayout {
   /// Maximum width of a centred panel such as a card.
   static const double panelMaxWidth = 480;
 
+  /// Maximum width of a screen's content on a wide window (app UI revamp), so
+  /// cards are not stretched across a whole monitor.
+  static const double contentMaxWidth = 1100;
+
+  /// From this content width, cards sit in two columns.
+  static const double twoColumnMinWidth = 800;
+
+  /// Maximum width of a long list of rows, such as transactions, which reads
+  /// best in one column.
+  static const double listMaxWidth = 800;
+
   static double horizontalPadding(double windowWidth) =>
       windowWidth < compactMaxWidth ? 24 : 40;
 }

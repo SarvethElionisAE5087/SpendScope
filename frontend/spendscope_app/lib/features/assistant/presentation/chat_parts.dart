@@ -506,6 +506,14 @@ class ChatComposer extends StatelessWidget {
                 borderRadius: pill,
                 borderSide: BorderSide.none,
               ),
+              enabledBorder: const OutlineInputBorder(
+                borderRadius: pill,
+                borderSide: BorderSide.none,
+              ),
+              disabledBorder: const OutlineInputBorder(
+                borderRadius: pill,
+                borderSide: BorderSide.none,
+              ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: pill,
                 borderSide: BorderSide(color: scheme.primary, width: 2),

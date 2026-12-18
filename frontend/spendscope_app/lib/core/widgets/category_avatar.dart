@@ -70,8 +70,8 @@ Color? colorFromHex(String? hex) {
   return value == null ? null : Color(0xFF000000 | value);
 }
 
-/// A category's icon on its colour. Decorative: the category name always
-/// appears next to it, so screen readers skip it.
+/// A category's icon on its colour, in a rounded square. Decorative: the
+/// category name always appears next to it, so screen readers skip it.
 class CategoryAvatar extends StatelessWidget {
   const CategoryAvatar({super.key, this.icon, this.color, this.size = 40});
 
@@ -91,7 +91,10 @@ class CategoryAvatar extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(size * 0.32),
+        ),
         child: Icon(
           CategoryIcons.of(icon),
           size: size * 0.55,

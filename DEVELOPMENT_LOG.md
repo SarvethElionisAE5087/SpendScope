@@ -1027,3 +1027,103 @@ Branch `feature/m1-accounts`, created from `main` at `9ef4937`. Not committed ye
   - The existing assistant, accessibility (contrast, tap targets, labels in both themes) and large-text small-screen tests pass unchanged.
 - **Verification:** `flutter test` 271 passed (262 before); `flutter analyze` and `dart format` clean. The backend was not touched.
 - **Merge:** into `main` at the owner's request on 2026-12-16. No Windows visual check result was reported before the merge.
+
+## 2026-12-16 – App UI revamp, phase 1: foundations (on `feature/app-ui-revamp`)
+
+- **Before this:**
+  - `feature/chatbox-ui-polish` was merged into `main` (`7651c8b`).
+  - Uncommitted `google_fonts` and `flutter_animate` additions to `pubspec.yaml` and `pubspec.lock`, not made in this session, were saved as a patch and removed at the owner's request.
+  - `feature/app-ui-revamp` was made from `main`.
+- **Decisions agreed with the owner:**
+  - No `google_fonts`: by default it downloads fonts from Google's servers while the app runs, which would send users' IP addresses to Google, a data flow the Privacy Notice does not mention.
+  - No `flutter_animate`: Flutter's own animations are enough, and they respect reduced motion as the tests require.
+  - Inter is bundled instead.
+  - `fl_chart` stays, as before.
+- **Font:**
+  - Inter 4.1, the static Regular, Medium, SemiBold and Bold files from the official release (github.com/rsms/inter; zip of 33,707,794 bytes, SHA-256 `9883fdd4…b11e`).
+  - Each file was checked to map the rupee sign (U+20B9) and to offer tabular figures (`tnum`).
+  - The fonts are in `assets/fonts`, about 1.6 MB, with `Inter-OFL.txt` (SIL Open Font License 1.1), which `registerFontLicence` adds to the app's licences.
+- **Theme** (`app_theme.dart`):
+  - Inter in every text style, with tabular figures; titles in medium weight.
+  - Filled text fields with a rounded top. Their line (onSurfaceVariant) stays above 3:1 against the fill and becomes a thick primary line on focus.
+  - The navigation bar and rail: primary-container indicator, and selected labels in semibold.
+  - Rounded chips, list rows and segmented buttons.
+  - The add button in the primary colour.
+  - Progress bars 6 px with rounded ends.
+  - Fade-forwards page transitions on Android and Windows.
+  - Snack bars unchanged: floating ones would sit above the add button, while a test (and the design) keeps it lifted clear of them.
+  - The chat's question box now sets every border itself, so the theme's field line does not leak into it.
+- **New shared pieces:**
+  - `AppSpacing` and `AppRadius`.
+  - `EmptyState`: an icon in a tinted circle, a title as a heading, a message and an optional action.
+  - `Reveal`: a fade-in with a slight lift, staggered by order, with no timers. It stands still with reduced motion.
+  - `HeroCard`: an emerald gradient with a soft shadow. Its text stays above 4.5:1 on both ends of the gradient, at 5.5:1 or more.
+  - The screens adopt these in the next phases.
+- **Tests (20 new):**
+  - Inter and tabular figures in every style, in both themes.
+  - The contrast of the field line, the navigation labels and the add button.
+  - The bundled files and the font weights in `pubspec.yaml`.
+  - A guard that `google_fonts` never returns.
+  - The licence in the app's licences.
+  - `EmptyState`: a heading, an action, and the accessibility guidelines in both themes.
+  - `Reveal`: the stagger, reduced motion, and the cap on long lists.
+  - `HeroCard` contrast in both themes.
+- **Verification:** `flutter test` 291 passed (271 before), including every existing accessibility test unchanged; `flutter analyze` and `dart format` clean. The backend was not touched.
+- **Next:** the owner's Windows check, then phase 2 (Home).
+
+## 2026-12-16 – App UI revamp, phase 2: Home, Transactions, Budgets and Goals (on `feature/app-ui-revamp`)
+
+- **Why:** the owner found that phase 1 left the screens looking plain, especially on a wide Windows window, and asked for a visible upgrade of every main screen. Phase 1 is not committed yet; phase 2 builds on it.
+- **Wide windows:**
+  - Content is capped at 1,100 px. From 800 px of content, Home's cards sit in two columns, and Budgets and Goals put two cards per row.
+  - Transactions stays one column of at most 800 px.
+  - The shared widgets are `TwoColumns` and `CardGrid`.
+- **Home:**
+  - The net balance and the savings rate are on the green `HeroCard`.
+  - Income and expenses are stat cards. Each shows a change badge since the month before ("▲ 6% vs Nov"), taken from the six-month trend, when that month had any. The badge is green when the change is good and red when it is not, and its words say it too.
+  - On a wide window the hero sits beside the two figures; on a phone they stack.
+  - "Top categories": up to six, each with its badge, amount, share and a bar; the rest are counted ("And 2 more categories"). Screen readers hear one summary, as before with the pie chart, which is gone.
+  - The six-month chart has rounded bars, dashed grid lines and a navy colour for expenses.
+  - Budgets: a split bar (green, amber, red) above the counts.
+  - Goals, as before.
+  - Recent transactions: category badges looked up in the category list the app already loads, with a payments badge for income, and an empty state when the month has none.
+  - Cards fade in one after another (`Reveal`); they stand still with reduced motion.
+- **Transactions:**
+  - Compact income and expense cards.
+  - Each day's rows sit in one bordered card with thin dividers under its heading.
+  - Rounded category badges (income without a category gets a payments badge), bold right-aligned amounts, and the shared empty state.
+- **Budgets and Goals:**
+  - Cards with a 44 px badge (a wallet for the overall budget; a savings, trophy or pause icon for goals by status).
+  - The spent or saved amount in bold within the same sentence as before, so the line reads, and is found by tests, exactly as before.
+  - Thicker bars: green, then amber near the limit, then red over budget, with words.
+  - Shared empty states, whose titles do not repeat the message.
+- **Theme:**
+  - Cards get a soft shadow under their border.
+  - Category badges are rounded squares.
+  - `AppColors.amber700` and `amber300` for "near the limit". Both meet 4.5:1 as text on their cards.
+- **Found by the tests:**
+  - On a 320 px phone at double text size, "Net balance" beside its icon overflowed by 97 px. It now wraps.
+  - The totals' taller cards pushed a day of transactions off a phone's first screen. Transactions now uses the compact stat card, so the list starts higher.
+  - A badge inside a card is read with the card, as "Income, ₹85,000.00, Up 6 percent on November 2026", which the test now checks.
+- **Tests (18 new):**
+  - Home:
+    - the hero and the change badges in words, and for screen readers within each card
+    - no badge without a previous month
+    - a wide window (hero beside the figures, two columns, at most 1,100 px)
+    - a phone (one column)
+    - the top six categories, and the empty recent-transactions card
+  - Transactions: one card per day.
+  - `TrendBadge`: words, colours and contrast in both themes.
+  - `StatCard`: compact is shorter.
+  - `StatusProgress`: green, amber and red, its thickness, and the contrast of its words.
+  - `TwoColumns` and `CardGrid` at 1,000 and 500 px.
+- **Verification:**
+  - `flutter test` 309 passed (291 after phase 1). Every existing test passes unchanged, including the accessibility tests in both themes and the large-text test on a 320 px phone.
+  - `flutter analyze` and `dart format` clean.
+  - The backend and the API are not touched.
+- **Windows check (owner, 2026-12-18):** all five items passed:
+  - Home's hero card and grid.
+  - One column below 800 px, and the bottom navigation bar below 600 px.
+  - The Transactions day cards.
+  - The Budgets and Goals bars.
+  - Dark mode.
