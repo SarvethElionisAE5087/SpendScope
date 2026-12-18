@@ -102,7 +102,7 @@ lib/
 ├── core/
 │   ├── constants/     # Brand name and tagline                                         [M0]
 │   ├── layout/        # Breakpoints and maximum content widths                         [M0]
-│   ├── theme/         # Brand colour palette                                           [M0]
+│   ├── theme/         # Brand colour palette; spacing and radii (UI revamp)            [M0]
 │   ├── auth/          # TokenManager: access token in memory, refresh token stored     [M1]
 │   ├── network/       # Dio clients, auth interceptor (token, refresh on 401), errors  [M1]
 │   ├── storage/       # TokenStore over flutter_secure_storage [M1]; preferences later
@@ -126,6 +126,23 @@ lib/
 Implementation notes from M0:
 
 - **Dependency direction:** `app/` and `features/` may import `core/`; `core/` never imports `app/` or `features/`. The colour palette therefore lives in `core/theme/` (shared widgets use it), while `app/theme/` builds the Material `ThemeData` from it.
+- **Look (app UI revamp, 2026-12-16):**
+  - Text is set in Inter 4.1, bundled in `assets/fonts` with its SIL Open Font License, which `main.dart` registers with the app's licences. Fonts are never fetched over the network.
+  - Every text style uses tabular figures, so amounts line up.
+  - Spacing and radii live in `core/theme/app_spacing.dart`.
+  - The shared widgets `EmptyState`, `Reveal` (a fade-in that stands still with reduced motion and uses no timers) and `HeroCard` live in `core/widgets/`.
+  - No font or animation packages: `google_fonts` would fetch fonts from Google while the app runs, and Flutter's own animations cover what the app needs.
+- **Layout on wide windows (app UI revamp, phase 2):**
+  - A screen's content is capped at 1,100 px (`AppLayout.contentMaxWidth`). From 800 px of content (`twoColumnMinWidth`), Home places its cards in two columns (`TwoColumns`), and Budgets and Goals place theirs two per row (`CardGrid`).
+  - Transactions stays one column of at most 800 px (`listMaxWidth`), because a list of rows reads best that way.
+  - Below 800 px, everything stacks in one column.
+  - Shared widgets: `SectionCard` (a titled card with an icon badge), and `StatCard` with `TrendBadge` (a change in words and colour, such as "▲ 6% vs Nov", green when good and red when not; a `compact` card above lists).
+  - Budgets use green, then amber near the limit, then red over it (`StatusProgress`), always with words.
+- **Home** (phase 2):
+  - The net balance and savings rate on a `HeroCard`, with income and spending as stat cards whose change since the month before comes from the six-month trend.
+  - Top categories as badges with bars and amounts; screen readers hear one summary.
+  - The trend chart, budgets (a split bar plus counts), goals, and recent transactions, whose category badges come from the category list the app already loads.
+  - All in the frontend: no API change.
 - **Routing:** route paths are constants in `app/routes.dart`, so screens can navigate without importing the router. Login and registration are nested under the welcome route, so Back always returns to Welcome.
 - **App state:** `themeModeProvider` (Riverpod `Notifier`) holds the light/dark choice for the session. It starts from the system setting and is not persisted until `core/storage` exists.
 
