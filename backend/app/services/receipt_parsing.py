@@ -372,10 +372,21 @@ def _paid_to_then_banking_name(lines: list[str]) -> bool:
     return False
 
 
+def _amount_then_paid_to(lines: list[str]) -> bool:
+    """GPay's "Paid to" screen puts the amount alone on the line straight above "Paid to"."""
+    return any(
+        _PAID_TO_LINE.match(line) and _AMOUNT_ONLY_LINE.match(lines[index - 1])
+        for index, line in enumerate(lines)
+        if index > 0
+    )
+
+
 def looks_like_upi_screenshot(text: str) -> bool:
-    """A UPI marker plus a payment app's name or a payment word; or GPay's "Paid to" screen
-    with its "Banking name:" line, which a cropped screenshot shows without any UTR."""
-    if _paid_to_then_banking_name(_lines(text)):
+    """A UPI marker plus a payment app's name or a payment word; or GPay's "Paid to" screen,
+    which a cropped screenshot shows without any UTR: "Paid to" right under the amount, or
+    followed by its "Banking name:" line (OCR can miss either one)."""
+    lines = _lines(text)
+    if _paid_to_then_banking_name(lines) or _amount_then_paid_to(lines):
         return True
     if not _UPI_MARKERS.search(text):
         return False

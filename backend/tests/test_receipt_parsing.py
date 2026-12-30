@@ -264,6 +264,32 @@ def test_a_cropped_paid_to_screen_is_a_upi_screenshot() -> None:
     assert not looks_like_upi_screenshot("Banking name: Kavya Raman R\nPaid to\nKavya Raman")
 
 
+@pytest.mark.parametrize(
+    "banking_name_line",
+    ["", "@ Bankng nane: Kavya Raman R\n"],
+    ids=["cropped_off", "misread_by_ocr"],
+)
+def test_a_paid_to_screen_without_a_readable_banking_name_is_a_upi_screenshot(
+    banking_name_line: str,
+) -> None:
+    # Without the "Banking name:" line this was read as a receipt from a merchant called
+    # "Paid to". The amount alone on the line above "Paid to" is enough.
+    text = GPAY_CROPPED.replace("@ Banking name: Kavya Raman R\n", banking_name_line)
+    fields = parse_upi_screenshot(mask_personal_details(text), TODAY)
+
+    assert looks_like_upi_screenshot(text)
+    assert fields["payee_name"] == "Kavya Raman"
+    assert fields["amount"] == "500.00"
+    assert fields["currency"] == "INR"
+    assert fields["paid_at"] == "2026-06-23T17:55"
+
+
+def test_paid_to_on_a_receipt_is_not_a_upi_screenshot() -> None:
+    # "Paid to" under a labelled amount, or with words on the line above, stays a receipt.
+    assert not looks_like_upi_screenshot("Total 500.00\nPaid to\nKavya Raman")
+    assert not looks_like_upi_screenshot("FRESH MART\nPaid to: Kavya Raman\n500.00")
+
+
 def test_the_banking_name_is_the_payee_without_ocr_noise() -> None:
     fields = parse_upi_screenshot(mask_personal_details(GPAY_CROPPED), TODAY)
 

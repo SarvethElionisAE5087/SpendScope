@@ -759,7 +759,7 @@ A UPI payment screenshot (`kind: "upi_screenshot"`, sent as such or recognised f
   - `payment_status` is `success`, `failed`, `pending` or `unknown`.
   - `paid_at` is the local date and time shown on the screen.
   - `payee_name` is the "Banking name:" when the screen shows one (GPay's "Paid to" screen), otherwise the name after "To" or "Paid to", without OCR noise such as a trailing `$`.
-  - A screenshot counts as UPI when it has a UPI marker (UPI, UTR, UPI Ref) with an app name or a payment word, or GPay's "Paid to" followed by "Banking name:" (a cropped screen may show no UTR).
+  - A screenshot counts as UPI when it has a UPI marker (UPI, UTR, UPI Ref) with an app name or a payment word, or GPay's "Paid to" screen (a cropped screen may show no UTR): "Paid to" followed by "Banking name:", or "Paid to" on the line straight under a line that is only an amount.
   - Tesseract reads ₹ as `¥`: next to UPI wording, a `¥` before an amount is taken as a rupee sign. On a UPI screenshot, a `%` straight before digits is one too (`%95 sent to …`); a `%` after a number stays a percentage.
   - `amount` prefers an amount written with a rupee sign over a line that is only a number, because OCR can read GPay's large "₹95" as "295".
 - **`warnings`:**
